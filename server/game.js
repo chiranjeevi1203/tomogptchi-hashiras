@@ -1,5 +1,5 @@
 // Pet simulation: real-time stat decay, care actions, growth stages, personality, missions.
-import { db } from './db.js';
+import * as store from './store.js';
 
 // TIME_SCALE > 1 speeds up the clock (handy for demos). 1 = real time.
 const TIME_SCALE = Number(process.env.TIME_SCALE || 1);
@@ -69,9 +69,11 @@ export function happiness(p) {
   return Math.round(p.mood * 0.4 + p.belly * 0.2 + p.energy * 0.2 + p.shine * 0.2);
 }
 
-function logEvent(petId, kind, message, at = Date.now()) {
-  db.prepare('INSERT INTO events (pet_id, kind, message, at) VALUES (?, ?, ?, ?)').run(petId, kind, message, at);
+// Diary events are queued on the pet and written together with its next save.
+function queueEvent(pet, kind, message, at = Date.now()) {
+  (pet._events ||= []).push({ kind, message, at });
 }
+const logEvent = (petId, kind, message, at = Date.now()) => store.addEvent(petId, { kind, message, at });
 
 // Advance a pet's stats from last_tick to now. Runs on every read and from the server scheduler,
 // so pets get hungry/tired/lonely even while nobody is logged in.
@@ -112,36 +114,33 @@ export function advance(pet, now = Date.now()) {
     ['shine', 25, 'dirty', `${pet.name} got covered in cloud dust.`],
   ];
   for (const [stat, thr, kind, msg] of crossings) {
-    if (before[stat] >= thr && pet[stat] < thr) logEvent(pet.id, kind, msg, now);
+    if (before[stat] >= thr && pet[stat] < thr) queueEvent(pet, kind, msg, now);
   }
-  if (lonelyH > 6 && !flags.lonelyLogged) { logEvent(pet.id, 'lonely', `${pet.name} waited at the gate for you.`, now); flags.lonelyLogged = true; }
+  if (lonelyH > 6 && !flags.lonelyLogged) { queueEvent(pet, 'lonely', `${pet.name} waited at the gate for you.`, now); flags.lonelyLogged = true; }
   pet.flags = JSON.stringify(flags);
   pet.last_tick = now;
   return pet;
 }
 
-export function savePet(p) {
-  db.prepare(`UPDATE pets SET eye=?, name=?, color=?, role=?, role_notes=?, belly=?, energy=?, mood=?, shine=?, xp=?, asleep=?,
-    last_tick=?, last_interaction=?, flags=? WHERE id=?`)
-    .run(p.eye || '', p.name, p.color, p.role, p.role_notes, p.belly, p.energy, p.mood, p.shine, p.xp, p.asleep ? 1 : 0,
-      p.last_tick, p.last_interaction, p.flags, p.id);
-}
+export const savePet = (p) => store.savePet(p);
 
-export function loadPet(userId, petId) {
-  const p = db.prepare('SELECT * FROM pets WHERE id = ? AND user_id = ?').get(petId, userId);
-  if (!p) return null;
+// Loads one of the keeper's pets, catches its stats up to now and saves them.
+export async function loadPet(userId, petId) {
+  const p = await store.getPet(Number(petId));
+  if (!p || p.user_id !== userId) return null;
   advance(p);
-  savePet(p);
+  await savePet(p);
   return p;
 }
 
 // Personality is derived from the last 48h of care plus current condition.
-export function personality(p) {
+export async function personality(p) {
   const since = Date.now() - 48 * HOUR;
-  const rows = db.prepare('SELECT action, COUNT(*) AS n FROM care_log WHERE pet_id = ? AND at > ? GROUP BY action').all(p.id, since);
-  const c = Object.fromEntries(rows.map((r) => [r.action, r.n]));
-  const total = rows.reduce((a, r) => a + r.n, 0);
-  const chats = db.prepare("SELECT COUNT(*) AS n FROM chats WHERE pet_id = ? AND role = 'user' AND at > ?").get(p.id, since).n;
+  const [careRows, chatRows] = await Promise.all([store.careSince(p.id, since), store.chatsSince(p.id, since)]);
+  const c = {};
+  for (const r of careRows) c[r.action] = (c[r.action] || 0) + 1;
+  const total = careRows.length;
+  const chats = chatRows.filter((m) => m.role === 'user').length;
   const lonelyH = (Date.now() - p.last_interaction) / HOUR;
 
   const traits = [];
@@ -171,7 +170,7 @@ export function expression(p) {
   return 'happy';
 }
 
-export function serializePet(p) {
+export async function serializePet(p) {
   const st = stageFor(p.xp);
   const idx = STAGES.findIndex((s) => s.key === st.key);
   const next = STAGES[idx + 1];
@@ -182,7 +181,7 @@ export function serializePet(p) {
     stats: { belly: Math.round(p.belly), energy: Math.round(p.energy), mood: Math.round(p.mood), shine: Math.round(p.shine) },
     happiness: happiness(p), asleep: !!p.asleep, xp: p.xp,
     stage: st.key, stageLabel: st.label, nextStageXp: next ? next.xp : null, stageXp: st.xp,
-    expression: expression(p), personality: personality(p),
+    expression: expression(p), personality: await personality(p),
     createdAt: p.created_at, lastInteraction: p.last_interaction,
   };
 }
@@ -222,33 +221,31 @@ export const ACTIONS = {
   },
 };
 
-export function act(userId, petId, action) {
+export async function act(userId, petId, action) {
   const fn = ACTIONS[action];
   if (!fn) return { error: 'Unknown action', status: 400 };
-  const p = loadPet(userId, petId);
+  const p = await loadPet(userId, petId);
   if (!p) return { error: 'Pet not found', status: 404 };
-  const last = db.prepare('SELECT at FROM care_log WHERE pet_id = ? AND action = ? ORDER BY at DESC LIMIT 1').get(p.id, action);
-  if (last && action !== 'nap' && Date.now() - last.at < COOLDOWN_MS) {
+  const lastAt = JSON.parse(p.flags || '{}').lastAct?.[action];
+  if (lastAt && action !== 'nap' && Date.now() - lastAt < COOLDOWN_MS) {
     return { error: `${p.name} needs a moment before you ${action} again.`, status: 429 };
   }
   const prevStage = stageFor(p.xp).key;
   let message = fn(p);
   if (message === 'zzz') return { error: `${p.name} is asleep. Wake it with a pat or the Nap button.`, status: 409 };
   p.xp += action === 'nap' ? 2 : 12;
-  p.last_interaction = Date.now();
-  const flags = JSON.parse(p.flags || '{}'); flags.lonelyLogged = false; p.flags = JSON.stringify(flags);
-  savePet(p);
-  db.prepare('INSERT INTO care_log (pet_id, action, at) VALUES (?, ?, ?)').run(p.id, action, Date.now());
-  db.prepare('UPDATE users SET coins = coins + 3, keeper_xp = keeper_xp + 5 WHERE id = ?').run(userId);
-  bumpMission(userId, action);
+  const now = Date.now();
+  p.last_interaction = now;
+  const flags = JSON.parse(p.flags || '{}'); flags.lonelyLogged = false; flags.lastAct = { ...flags.lastAct, [action]: now }; p.flags = JSON.stringify(flags);
   const newStage = stageFor(p.xp);
   let evolved = null;
   if (newStage.key !== prevStage) {
     evolved = newStage.label;
-    logEvent(p.id, 'evolve', `${p.name} evolved into a ${newStage.label}!`);
+    queueEvent(p, 'evolve', `${p.name} evolved into a ${newStage.label}!`);
     message += ` ✨ ${p.name} evolved into a ${newStage.label}!`;
   }
-  return { pet: serializePet(p), message, evolved };
+  await Promise.all([savePet(p), store.addCare(p.id, action, now), store.addToUser(userId, { coins: 3, xp: 5 }), bumpMission(userId, action)]);
+  return { pet: await serializePet(p), message, evolved };
 }
 
 // ---------------- missions ----------------
@@ -261,40 +258,44 @@ export const MISSIONS = [
 ];
 const today = () => new Date().toISOString().slice(0, 10);
 
-export function bumpMission(userId, key) {
+export async function bumpMission(userId, key) {
   if (!MISSIONS.find((m) => m.key === key)) return;
-  db.prepare(`INSERT INTO missions (user_id, day, mission, progress) VALUES (?, ?, ?, 1)
-    ON CONFLICT(user_id, day, mission) DO UPDATE SET progress = progress + 1`).run(userId, today(), key);
+  await store.bumpMission(userId, today(), key);
 }
 
-export function missionList(userId) {
-  const rows = db.prepare('SELECT * FROM missions WHERE user_id = ? AND day = ?').all(userId, today());
-  const byKey = Object.fromEntries(rows.map((r) => [r.mission, r]));
+export async function missionList(userId) {
+  const byKey = await store.getMissions(userId, today());
   return MISSIONS.map((m) => ({
     ...m, progress: Math.min(m.goal, byKey[m.key]?.progress || 0), claimed: !!byKey[m.key]?.claimed,
   }));
 }
 
-export function claimMission(userId, key) {
-  const m = missionList(userId).find((x) => x.key === key);
+export async function claimMission(userId, key) {
+  const m = MISSIONS.find((x) => x.key === key);
   if (!m) return { error: 'No such mission', status: 404 };
-  if (m.claimed) return { error: 'Already claimed', status: 409 };
-  if (m.progress < m.goal) return { error: 'Not finished yet', status: 409 };
-  db.prepare('UPDATE missions SET claimed = 1 WHERE user_id = ? AND day = ? AND mission = ?').run(userId, today(), key);
-  db.prepare('UPDATE users SET coins = coins + ?, keeper_xp = keeper_xp + 20 WHERE id = ?').run(m.reward, userId);
-  return { ok: true, reward: m.reward };
+  return store.claimMission(userId, today(), key, m.goal, m.reward);
 }
 
 // ---------------- scheduler ----------------
-// Every minute, advance every pet so decay and "while you were away" events happen server-side.
+// Periodically advance every pet so decay and "while you were away" events happen server-side,
+// even when nobody is online. Every read also catches a pet up, so this only needs to run now and then
+// (default every 5 minutes, to keep Firestore reads low).
+const SCHEDULER_MS = Number(process.env.SCHEDULER_MS || 300_000);
 export function startScheduler() {
-  const tick = () => {
-    const pets = db.prepare('SELECT * FROM pets').all();
-    const now = Date.now();
-    for (const p of pets) { advance(p, now); savePet(p); }
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const now = Date.now();
+      const pets = await store.allPets();
+      pets.forEach((p) => advance(p, now));
+      await store.savePets(pets);
+    } catch (err) { console.warn('[scheduler]', err.message); }
+    finally { running = false; }
   };
   tick();
-  return setInterval(tick, 60_000);
+  return setInterval(tick, SCHEDULER_MS);
 }
 
 export { logEvent, TIME_SCALE };
