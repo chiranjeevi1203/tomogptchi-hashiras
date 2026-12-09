@@ -277,22 +277,25 @@ export async function claimMission(userId, key) {
 }
 
 // ---------------- scheduler ----------------
-// Periodically advance every pet so decay and "while you were away" events happen server-side,
-// even when nobody is online. Every read also catches a pet up, so this only needs to run now and then
-// (default every 5 minutes, to keep Firestore reads low).
+// Advance every pet so decay and "while you were away" events happen server-side even when nobody is
+// online. Every read also catches a pet up, so this only needs to run now and then.
+export async function advanceAllPets() {
+  const now = Date.now();
+  const pets = await store.allPets();
+  pets.forEach((p) => advance(p, now));
+  await store.savePets(pets);
+  return pets.length;
+}
+
+// Local server: run advanceAllPets on a timer (default every 5 minutes, to keep Firestore reads low).
+// On Firebase, a scheduled Cloud Function calls advanceAllPets instead (server/functions.js).
 const SCHEDULER_MS = Number(process.env.SCHEDULER_MS || 300_000);
 export function startScheduler() {
   let running = false;
   const tick = async () => {
     if (running) return;
     running = true;
-    try {
-      const now = Date.now();
-      const pets = await store.allPets();
-      pets.forEach((p) => advance(p, now));
-      await store.savePets(pets);
-    } catch (err) { console.warn('[scheduler]', err.message); }
-    finally { running = false; }
+    try { await advanceAllPets(); } catch (err) { console.warn('[scheduler]', err.message); } finally { running = false; }
   };
   tick();
   return setInterval(tick, SCHEDULER_MS);

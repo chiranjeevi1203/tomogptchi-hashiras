@@ -1,23 +1,28 @@
 {
-  "name": "tomogptchi-isles",
+  "name": "tomogptchi-sky-ark",
   "version": "0.1.0",
-  "main": "server/index.js",
+  "main": "server/functions.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env server/index.js",
-    "dev": "node --env-file-if-exists=.env --watch server/index.js"
+    "dev": "node --env-file-if-exists=.env --watch server/index.js",
+    "copy-vendor": "node scripts/copy-vendor.js",
+    "migrate": "node --env-file-if-exists=.env scripts/migrate-sqlite-to-firestore.js"
   },
   "keywords": [],
   "author": "",
   "license": "MIT",
-  "description": "TomoGPTchi Isles: a full-stack AI robot pet sanctuary in the sky",
+  "description": "TomoGPTchi Sky Ark: a flying zoo of AI companion pets",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
     "express": "^5.3.0",
     "firebase-admin": "^14.6.0",
-    "three": "^0.187.0"
+    "firebase-functions": "^7.4.0"
   },
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": "22"
+  },
+  "devDependencies": {
+    "three": "^0.187.0"
   }
 }

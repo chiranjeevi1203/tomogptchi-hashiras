@@ -5,7 +5,8 @@ import { getAuth } from 'firebase-admin/auth';
 import { firebaseApp } from './firebase.js';
 import * as store from './store.js';
 
-const COOKIE = 'tgt_session';
+// Firebase Hosting forwards only the cookie named __session to Cloud Functions.
+const COOKIE = '__session';
 const SESSION_DAYS = 30;
 
 function hash(password, salt) {
@@ -21,12 +22,12 @@ export function parseCookies(req) {
   return out;
 }
 
-async function startSession(res, userId) {
+async function startSession(req, res, userId) {
   const token = crypto.randomBytes(32).toString('hex');
   await store.createSession(token, userId);
   res.setHeader('Set-Cookie',
     `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}` +
-    (process.env.NODE_ENV === 'production' ? '; Secure' : ''));
+    (req.secure || process.env.NODE_ENV === 'production' ? '; Secure' : ''));
 }
 
 export function publicUser(u) {
@@ -53,7 +54,7 @@ export async function signup(req, res) {
   if (await store.findUserByUsername(username)) return res.status(409).json({ error: 'That keeper name is taken' });
   const salt = crypto.randomBytes(16).toString('hex');
   const user = await store.createUser({ username, pass_hash: hash(password, salt), salt });
-  await startSession(res, user.id);
+  await startSession(req, res, user.id);
   res.json({ user: publicUser(user) });
 }
 
@@ -67,7 +68,7 @@ export async function login(req, res) {
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     return res.status(401).json({ error: 'Wrong keeper name or password' });
   }
-  await startSession(res, user.id);
+  await startSession(req, res, user.id);
   res.json({ user: publicUser(user) });
 }
 
@@ -85,14 +86,14 @@ export async function google(req, res) {
   let user = await store.findUserByGoogle(decoded.uid);
   if (!user) user = await createKeeper(name, { google_uid: decoded.uid, ...profile });
   else { await store.updateUser(user.id, profile); user = { ...user, ...profile }; }
-  await startSession(res, user.id);
+  await startSession(req, res, user.id);
   res.json({ user: publicUser(user) });
 }
 
 // Demo keeper for visitors without a Google account.
 export async function guest(req, res) {
   const user = await createKeeper(req.body?.name || 'Keeper');
-  await startSession(res, user.id);
+  await startSession(req, res, user.id);
   res.json({ user: publicUser(user) });
 }
 

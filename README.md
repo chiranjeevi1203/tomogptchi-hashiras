@@ -54,13 +54,30 @@ Firebase setup (once):
 
 To copy an old local SQLite database into Firestore: `node scripts/migrate-sqlite-to-firestore.js data/tomogptchi.db`.
 
+## Deploy to Firebase
+
+The website is served by **Firebase Hosting**. The API runs as a **Cloud Function** (`api`, region `asia-south1`); Hosting rewrites `/api/**` to it. A scheduled function (`tick`) advances every pet every 5 minutes. Cloud Functions need the Blaze plan.
+
+```bash
+firebase login
+firebase functions:secrets:set ANTHROPIC_API_KEY   # the Claude key lives in Secret Manager, never in the repo or browser
+firebase deploy --only hosting,functions,firestore:rules
+```
+
+`firebase.json` and `.firebaserc` are already set up, so `firebase init` isn't needed. Before deploying, Hosting copies the Three.js browser build into `public/vendor/` (`scripts/copy-vendor.js`). On Firebase, the function uses the project's own credentials, so no key file is uploaded. `secrets/`, `.env` and local data are excluded from the deploy.
+
+To try the Firebase setup locally: `firebase emulators:start --only hosting,functions`.
+
+
 Without a key the site still works; pets answer with simple offline replies. For a fast demo set `TIME_SCALE=60` in `.env`.
 
 ## Project layout
 
 ```
 server/
-  index.js   Express routes and static hosting
+  app.js     Express app: API routes (+ static files locally)
+  index.js   local server (npm start) and decay timer
+  functions.js  Cloud Functions entry: api + scheduled tick
   auth.js    Google sign-in (Firebase ID tokens), demo keepers, sessions
   game.js    species, jobs, stat decay, actions, stages, personality, missions, scheduler
   ai.js      pet chat through the Anthropic API (server-side only)

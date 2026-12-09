@@ -13,3 +13,11 @@ data/
 secrets/
 *serviceAccount*.json
 *firebase-adminsdk*.json
+
+# Firebase build output and CLI files
+public/vendor/
+.firebase/
+firebase-debug*.log
+firestore-debug.log
+.secret.local
+.runtimeconfig.json
