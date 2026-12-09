@@ -243,14 +243,15 @@ async function aiReply(pet, keeper, history, text) {
       const msg = `${err?.code || ''} ${err?.message || ''}`;
       console.warn(`[ai] ${name}:`, msg);
       // Not switched on in the console (or the key is restricted): stop trying for a while.
-      if (/api-not-enabled|PERMISSION_DENIED|403|API key not valid|SERVICE_DISABLED/i.test(msg)) {
-        ai.off = Date.now() + 5 * 60_000; ai.reason = 'not-enabled';
+      if (/api-not-enabled|PERMISSION_DENIED|UNAUTHENTICATED|40[13]|API key not valid|SERVICE_DISABLED|referer|App Check/i.test(msg)) {
+        ai.off = Date.now() + 5 * 60_000; ai.reason = /App Check/i.test(msg) ? 'app-check' : 'not-enabled';
         return {};
       }
       // Unknown model, quota or timeout: try the next model.
     }
   }
-  ai.reason = 'busy';
+  // Every model is busy or out of free quota: rest for a minute, then try again.
+  ai.off = Date.now() + 60_000; ai.reason = 'busy';
   return {};
 }
 
@@ -323,7 +324,9 @@ function queueSave(batch, F, db, uid, user, p) {
   for (const e of p._events || []) batch.set(F.doc(sub(F, db, uid, p.id, 'events')), e);
   p._events = [];
   batch.set(F.doc(db, 'board', p.id), boardEntry(uid, user, p));
+  lastSaved.set(p.id, Date.now());
 }
+const lastSaved = new Map(); // petId -> when this tab last wrote it
 async function savePet(p, user) {
   const { F, db, uid } = await me();
   const batch = F.writeBatch(db);
@@ -349,9 +352,19 @@ async function docsSince(id, name, since) {
   return snap.docs.map((d) => d.data());
 }
 
-async function personality(p) {
+// Recent care and chat history per pet, cached for a minute so the 30s refresh does not re-query it.
+// Care actions and chats made in this tab clear the cache.
+const recentCache = new Map();
+async function recent(id) {
+  const hit = recentCache.get(id);
+  if (hit && Date.now() - hit.at < 60_000) return hit.data;
   const since = Date.now() - 48 * HOUR;
-  const [care, chatRows] = await Promise.all([docsSince(p.id, 'care', since), docsSince(p.id, 'chats', since)]);
+  const data = await Promise.all([docsSince(id, 'care', since), docsSince(id, 'chats', since)]);
+  recentCache.set(id, { at: Date.now(), data });
+  return data;
+}
+async function personality(p) {
+  const [care, chatRows] = await recent(p.id);
   const c = {};
   for (const r of care) c[r.action] = (c[r.action] || 0) + 1;
   const total = care.length, chats = chatRows.filter((m) => m.role === 'user').length;
@@ -418,7 +431,10 @@ const routes = {
     const pets = await listPets();
     pets.forEach((p) => advance(p));
     const since = Number(q.get('since') || 0);
-    if (pets.length) { const batch = F.writeBatch(db); pets.forEach((p) => queueSave(batch, F, db, uid, user, p)); await batch.commit(); }
+    // Save the caught-up pets (and their leaderboard entries) at most every 5 minutes, or when a diary event
+    // happened. Readers decay board entries to "now" themselves, so the 30s refresh does not need to write.
+    const due = pets.filter((p) => p._events?.length || Date.now() - (lastSaved.get(p.id) || 0) > 5 * 60_000);
+    if (due.length) { const batch = F.writeBatch(db); due.forEach((p) => queueSave(batch, F, db, uid, user, p)); await batch.commit(); }
     const events = !since ? [] : (await Promise.all(pets.map(async (p) => {
       const snap = await F.getDocs(F.query(sub(F, db, uid, p.id, 'events'), F.where('at', '>', since), F.orderBy('at', 'desc'), F.limit(20)));
       return snap.docs.map((d) => ({ ...d.data(), pet_id: p.id, pet_name: p.name }));
@@ -507,6 +523,7 @@ const routes = {
     }
     const { F, db, uid } = await me();
     await Promise.all([savePet(p), F.addDoc(sub(F, db, uid, p.id, 'care'), { action, at: now }), addToUser(3, 5), bumpMission(action)]);
+    recentCache.delete(p.id);
     return { pet: await serializePet(p), message, evolved, user: publicUser(uid, await getUser()) };
   },
 
@@ -539,6 +556,7 @@ const routes = {
     batch.set(F.doc(sub(F, db, uid, p.id, 'chats')), { role: 'user', content: text, at: now });
     batch.set(F.doc(sub(F, db, uid, p.id, 'chats')), { role: 'assistant', content: reply.slice(0, 4000), at: now + 1, model: ai.model || 'offline' });
     await batch.commit();
+    recentCache.delete(p.id);
     p.mood = Math.min(100, p.mood + 2); p.last_interaction = now; p.xp += 3;
     p.chats_total = (p.chats_total || 0) + 1;
     touchStreak(p, now);

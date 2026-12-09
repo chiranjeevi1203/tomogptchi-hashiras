@@ -12,6 +12,11 @@ export const firebaseConfig = {
   measurementId: 'G-XTQDWCMKNB',
 };
 
+// Optional App Check (reCAPTCHA v3). If App Check is enforced for Firebase AI Logic in the console, put the
+// reCAPTCHA v3 *site* key here (it is public by design; the secret key stays in the Firebase console).
+// Leave empty when App Check is not enforced.
+export const APP_CHECK_SITE_KEY = '';
+
 let ready;
 function load() {
   ready ??= (async () => {
@@ -21,6 +26,12 @@ function load() {
       import(`https://www.gstatic.com/firebasejs/${VERSION}/firebase-firestore.js`),
     ]);
     const app = initializeApp(firebaseConfig);
+    if (APP_CHECK_SITE_KEY) {
+      try {
+        const AC = await import(`https://www.gstatic.com/firebasejs/${VERSION}/firebase-app-check.js`);
+        AC.initializeAppCheck(app, { provider: new AC.ReCaptchaV3Provider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
+      } catch (err) { console.warn('[app-check] not started', err); }
+    }
     const auth = A.getAuth(app);
     const db = F.getFirestore(app);
     // Resolves once Firebase has restored any saved sign-in from a previous visit.

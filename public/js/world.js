@@ -548,7 +548,12 @@ class Walker {
 export class World {
   constructor(canvas, cb = {}) {
     this.cb = cb; this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    // Graphics quality adapts to the device: 2 high, 1 medium, 0 low. Weak laptops step down automatically
+    // when the frame rate drops, and the choice is remembered for the next visit.
+    const saved = ['0', '1', '2'].indexOf(localStorage.getItem('tgt_quality'));
+    this.quality = saved >= 0 ? saved : ((navigator.hardwareConcurrency || 8) <= 4 ? 1 : 2);
+    this.perf = { frames: 0, since: 0, slow: 0 };
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.quality === 2, alpha: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -560,7 +565,7 @@ export class World {
 
     this.hemi = new THREE.HemisphereLight('#eaf5ff', '#9d8a6a', 1.6); this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#fff1d6', 2.4);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.02;
+    this.sun.castShadow = this.quality > 0; this.sun.shadow.mapSize.set(this.quality === 2 ? 2048 : 1024, this.quality === 2 ? 2048 : 1024); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.02;
     this.scene.add(this.sun, this.sun.target);
 
     this.cam = { target: new THREE.Vector3(0, 0, -6), dist: 80, az: -0.6, pol: 0.95 };
@@ -838,7 +843,7 @@ export class World {
 
   resize() {
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, [0.85, 1, 1.6][this.quality]));
     this.renderer.setSize(w, h, false);
     this.vw = w; this.vh = h; this.applyInset();
   }
@@ -985,8 +990,30 @@ export class World {
       cam: { x: this.cam.target.x, z: this.cam.target.z, dist: this.cam.dist }, keeper: this.mode === 'walk' ? { x: this.keeper.pos.x, z: this.keeper.pos.z } : null };
   }
 
+  // Lower the graphics one step (sharpness, then shadows) and remember it for next time.
+  setQuality(q) {
+    q = Math.max(0, Math.min(2, q));
+    if (q === this.quality) return;
+    this.quality = q;
+    localStorage.setItem('tgt_quality', String(q));
+    this.sun.castShadow = q > 0;
+    if (q < 2 && this.sun.shadow.map) { this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    this.resize();
+  }
+  watchFps() {
+    const now = performance.now(), pf = this.perf;
+    if (!pf.since || document.hidden || now - pf.last > 2500) { pf.since = now; pf.frames = 0; pf.last = now; return; } // tab was hidden or paused
+    pf.last = now; pf.frames++;
+    if (now - pf.since < 3000) return;
+    const fps = (pf.frames * 1000) / (now - pf.since);
+    pf.since = now; pf.frames = 0;
+    pf.slow = fps < 32 ? pf.slow + 1 : 0;
+    if (pf.slow >= 2 && this.quality > 0) { pf.slow = 0; this.setQuality(this.quality - 1); console.info(`[world] ${Math.round(fps)} fps: graphics quality lowered to ${['low', 'medium', 'high'][this.quality]}`); }
+  }
+
   frame() {
-    if (this.paused) { this.clock.getDelta(); return; }
+    if (this.paused) { this.clock.getDelta(); this.perf.since = 0; return; }
+    this.watchFps();
     const dt = Math.min(0.05, this.clock.getDelta()), t = this.clock.elapsedTime;
     if (this.mode === 'landing') this.goal.az = -0.5 + Math.sin(t * 0.08) * 0.7;
     if (this.mode === 'tour') { this.tourT -= dt; if (this.tourT <= 0) this.nextTourStop(); }

@@ -170,10 +170,12 @@ async function enterApp() {
   }
   localStorage.setItem('tgt_last_seen', Date.now());
   clearInterval(state.poll); state.poll = setInterval(refresh, 30_000);
+  document.onvisibilitychange = () => { if (!document.hidden && state.signedIn) refresh(); };
   initSensors();
 }
 
 async function refresh() {
+  if (document.hidden) return; // nothing to update while the tab is in the background
   try {
     const d = await api('/me');
     state.user = d.user; state.missions = d.missions;
@@ -580,7 +582,7 @@ function renderAiBadge() {
   const on = state.meta.ai.enabled;
   el.className = `ai-badge ${on ? 'on' : ''}`;
   el.textContent = on ? `🧠 ${state.meta.ai.model ? state.meta.ai.model.replace(/^gemini-/, 'Gemini ') : 'Gemini AI'}` : '💤 Simple replies';
-  el.title = on ? 'Replies come from Gemini through Firebase AI Logic' : 'AI is off: turn on Firebase AI Logic in the Firebase console';
+  el.title = on ? 'Replies come from Gemini through Firebase AI Logic' : (state.meta.ai.reason === 'app-check' ? 'AI is blocked by App Check: add the reCAPTCHA site key or unenforce App Check for AI Logic' : state.meta.ai.reason === 'busy' ? 'The free AI is busy right now, trying again in a minute' : 'AI is off: turn on Firebase AI Logic in the Firebase console');
 }
 async function loadThread() {
   const id = state.chatPet, th = $('#ca-thread');
@@ -684,8 +686,10 @@ $('#ca-mic').onclick = () => {
 };
 
 // ---------------- modals ----------------
-function openModal(html) { $('#modal .modal-card').classList.remove('arena-card'); $('#modal-content').innerHTML = html; $('#modal').classList.remove('hidden'); }
-function closeModal() { $('#modal').classList.add('hidden'); $('#modal .modal-card').classList.remove('arena-card'); $('#modal-content').innerHTML = ''; if (!$('#chat-app').classList.contains('hidden')) setNav('chat'); else setNav('ark'); }
+// The 3D scene is paused while a popup covers it: rendering behind the blurred backdrop is what slows weaker laptops.
+const sceneShouldRun = () => $('#chat-app').classList.contains('hidden') && !(document.body.classList.contains('mode-landing') && window.scrollY > window.innerHeight * 1.05);
+function openModal(html) { world.paused = true; $('#modal .modal-card').classList.remove('arena-card'); $('#modal-content').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function closeModal() { world.paused = !sceneShouldRun(); $('#modal').classList.add('hidden'); $('#modal .modal-card').classList.remove('arena-card'); $('#modal-content').innerHTML = ''; if (!$('#chat-app').classList.contains('hidden')) setNav('chat'); else setNav('ark'); }
 $('#modal-close').onclick = closeModal;
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 window.addEventListener('keydown', (e) => {
