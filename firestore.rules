@@ -1,10 +1,60 @@
 rules_version = '2';
-// Only the TomoGPTchi server (Firebase Admin SDK) reads and writes the database.
-// The Admin SDK bypasses these rules; browsers get no direct access at all.
+// TomoGPTchi Sky Ark: the browser reads and writes Firestore directly (free Spark plan).
+//  - Every keeper can only read and write their own documents under users/{their uid}.
+//  - board/{petId} is the public leaderboard: anyone can read it, only the pet's owner can write it,
+//    and it holds no private notes or chats.
+//  - Everything else (including collections from the older server version) is closed to browsers.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function stat(v) { return v is number && v >= 0 && v <= 100; }
+    function shortText(v, n) { return v is string && v.size() <= n; }
+
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.coins is int && request.resource.data.coins >= 0 && request.resource.data.coins <= 1000000
+        && request.resource.data.keeper_xp is int && request.resource.data.keeper_xp >= 0
+        && shortText(request.resource.data.username, 40);
+
+      match /pets/{petId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && shortText(request.resource.data.name, 18) && request.resource.data.name.size() > 0
+          && shortText(request.resource.data.role_notes, 500)
+          && request.resource.data.species in ['buffalo', 'zebra', 'pegasus', 'unicorn', 'phoenix']
+          && request.resource.data.slot is int && request.resource.data.slot >= 0 && request.resource.data.slot < 8
+          && stat(request.resource.data.belly) && stat(request.resource.data.energy)
+          && stat(request.resource.data.mood) && stat(request.resource.data.shine)
+          && request.resource.data.xp is int && request.resource.data.xp >= 0;
+
+        match /chats/{msgId} {
+          allow read, delete: if isOwner(uid);
+          allow create: if isOwner(uid) && request.resource.data.role in ['user', 'assistant'] && shortText(request.resource.data.content, 4000);
+        }
+        match /{log}/{entryId} {
+          allow read, delete: if isOwner(uid) && log in ['events', 'care'];
+          allow create: if isOwner(uid) && log in ['events', 'care'];
+        }
+      }
+
+      match /missions/{day} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    match /board/{petId} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && shortText(request.resource.data.name, 18) && shortText(request.resource.data.keeper, 20)
+        && stat(request.resource.data.belly) && stat(request.resource.data.energy)
+        && stat(request.resource.data.mood) && stat(request.resource.data.shine);
+      allow update: if signedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid
+        && shortText(request.resource.data.name, 18) && shortText(request.resource.data.keeper, 20)
+        && stat(request.resource.data.belly) && stat(request.resource.data.energy)
+        && stat(request.resource.data.mood) && stat(request.resource.data.shine);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
   }
 }

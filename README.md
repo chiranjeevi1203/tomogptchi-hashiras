@@ -4,6 +4,19 @@ A full-stack AI companion-pet website. Every keeper gets a **flying zoo airship*
 
 Built for PS3 *TomoGPTchi, a Full-Stack AI Robot Pet*.
 
+**Live:** https://tomogptchi-hashiras.web.app
+
+## How the live site runs (free Firebase Spark plan)
+
+- **Firebase Hosting** serves the website.
+- **Firebase Auth**: Google sign-in, plus anonymous "demo keepers" (enable *Anonymous* under Authentication → Sign-in method).
+- **Cloud Firestore** stores every keeper's Sky Ark. The game rules (stat decay, care actions, coins, missions, adoption) run in the browser (`public/js/backend.js`).
+- **`firestore.rules`** let each keeper read and write only their own `users/{uid}` tree, and validate stats and names. The public leaderboard (`board/`) holds no notes or chats.
+- **Decay while logged out** is computed from each pet's last timestamp whenever the Ark is opened, so hours away are fully applied, with "while you were away" events.
+- **The AI chat brain** is the next step. It needs server-side code, so the Claude key never reaches the browser. The Express API and Cloud Functions version is ready in `server/` (Blaze plan, or any Node host). Switching back is one file, `public/js/api.js`. Until then, pets answer with built-in offline replies.
+
+Deploy: `firebase deploy --only hosting,firestore:rules`
+
 ## What you see
 
 - **Landing website**: a live 3D hero of the Sky Ark, "Meet the herd" cards, an "Inside every den" tour, how it works, and the public leaderboard.

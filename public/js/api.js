@@ -1,17 +1,8 @@
-// Thin fetch wrapper for the TomoGPTchi backend. The session lives in an httpOnly cookie.
+// api('/path') is how the page talks to the game. On the free Firebase plan the "backend" runs in the
+// browser on top of Firestore (backend.js). The Express server in server/ answers the same paths,
+// so switching back to it later (e.g. for the AI chat) only means changing this file.
+import { handle } from './backend.js';
+
 export async function api(path, { method = 'GET', body } = {}) {
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-    credentials: 'same-origin',
-  });
-  let data = {};
-  try { data = await res.json(); } catch { /* empty body */ }
-  if (!res.ok) {
-    const err = new Error(data.error || `Request failed (${res.status})`);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
+  return handle(path, method.toUpperCase(), body || {});
 }

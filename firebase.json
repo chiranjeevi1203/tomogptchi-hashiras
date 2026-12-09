@@ -9,15 +9,6 @@
     "predeploy": [
       "node scripts/copy-vendor.js"
     ],
-    "rewrites": [
-      {
-        "source": "/api/**",
-        "function": {
-          "functionId": "api",
-          "region": "asia-south1"
-        }
-      }
-    ],
     "headers": [
       {
         "source": "**/*.@(js|css)",

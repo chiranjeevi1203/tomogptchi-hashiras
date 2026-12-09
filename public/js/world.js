@@ -774,7 +774,7 @@ export class World {
         if (!this.actors[pet.id]) this.actors[pet.id] = new PetActor(this, pet, den); else this.actors[pet.id].apply(pet);
       }
     }
-    for (const id of Object.keys(this.actors)) if (!pets.find((p) => p.id === Number(id))) { this.actors[id].dispose(); delete this.actors[id]; }
+    for (const id of Object.keys(this.actors)) if (!pets.find((p) => String(p.id) === id)) { this.actors[id].dispose(); delete this.actors[id]; }
   }
   // Preview a den theme on a spare plot (used while choosing an animal).
   previewDen(slot, species, color, eye) {

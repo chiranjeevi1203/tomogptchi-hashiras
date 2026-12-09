@@ -77,7 +77,7 @@ const SHOWCASE = [
 ].map(([name, species], i) => ({ id: -(i + 1), slot: i, name, species, color: '', eye: '', stage: i === 4 ? 'legend' : 'adult', asleep: false, expression: 'happy', stats: { belly: 90, energy: 90, mood: 90, shine: 90 } }));
 
 async function boot() {
-  try { state.meta = await api('/meta'); } catch { toast('Cannot reach the server', 'bad'); return; }
+  try { state.meta = await api('/meta'); } catch { toast('Could not load the Sky Ark', 'bad'); return; }
   SHOWCASE.forEach((p) => { p.color = state.meta.species[p.species].color; p.eye = state.meta.species[p.species].eye; });
   world.setPets(SHOWCASE);
   world.landing(); world.setInset(Math.min(620, window.innerWidth * 0.42), 0);
@@ -108,7 +108,7 @@ function renderHerd() {
 }
 async function loadLandingBoard() {
   try {
-    const { leaderboard } = await fetch('/api/leaderboard').then((r) => r.json());
+    const { leaderboard } = await api('/leaderboard');
     $('#landing-board').innerHTML = leaderboard.slice(0, 5).map((p, i) => `
       <div class="lb-row"><span class="rank">${['🥇', '🥈', '🥉'][i] || i + 1}</span>
         <img src="${avatar(p.speciesKey, p.color, p.eye, 'happy', 112)}" alt="" />
@@ -130,7 +130,7 @@ function openSignin() {
     <details class="si-demo"><summary>Just looking? Try a demo keeper</summary>
       <input id="si-name" maxlength="12" placeholder="Keeper name (optional)" />
       <button class="btn btn-ghost-dark small" id="si-guest">Start demo</button>
-      <small>Demo keepers are saved on this device only.</small></details></div>`);
+      <small>Demo keepers are saved in this browser only.</small></details></div>`);
   const done = () => { closeModal(); state.signedIn = true; enterApp(); };
   $('#si-google').onclick = async () => {
     const b = $('#si-google'); b.disabled = true; $('#si-err').textContent = '';
@@ -244,7 +244,7 @@ function renderRoster() {
       <b>${esc(p.name)}</b>
       <div class="mini">${['belly', 'energy', 'mood', 'shine'].map((k) => `<i style="--v:${p.stats[k]}%;--c:${STAT_FLAT(p.stats[k])}"></i>`).join('')}</div>
     </button>`).join('') + (state.pets.length < 8 ? '<button class="r-card r-add" id="r-add"><big>＋</big>Adopt</button>' : '');
-  $$('.r-card[data-id]', el).forEach((b) => (b.onclick = () => { sfx.click(); openPet(Number(b.dataset.id)); }));
+  $$('.r-card[data-id]', el).forEach((b) => (b.onclick = () => { sfx.click(); openPet(b.dataset.id); }));
   $('#r-add')?.addEventListener('click', () => openAdopt());
 }
 
@@ -555,7 +555,7 @@ function renderChatList() {
     <button class="ca-item ${p.id === state.chatPet ? 'active' : ''}" data-id="${p.id}">
       <img src="${avatar(p.species, p.color, p.eye, p.expression, 96)}" alt="" />
       <div><b>${esc(p.name)}</b><small>${esc(p.roleLabel)} · ${esc(p.speciesName)}</small></div></button>`).join('');
-  $$('.ca-item').forEach((b) => (b.onclick = () => { state.chatPet = Number(b.dataset.id); renderChatList(); renderChatChrome(); loadThread(); }));
+  $$('.ca-item').forEach((b) => (b.onclick = () => { state.chatPet = b.dataset.id; renderChatList(); renderChatChrome(); loadThread(); }));
 }
 function renderChatChrome() {
   const p = petById(state.chatPet); if (!p) return;
@@ -596,7 +596,7 @@ function renderEmpty() {
     <h2>Hi, I'm ${esc(p.name)}!</h2>
     <p>Your ${esc(p.roleLabel.toLowerCase())}. What should we work on?</p>
     <div class="suggest">${sugg.map(([t, q]) => `<button data-q="${esc(q)}"><b>${esc(t)}</b>${esc(q)}</button>`).join('')}</div>
-    ${state.meta.ai.enabled ? '' : '<p style="margin-top:14px;font-size:13px">AI brain offline: the server has no model key yet, so replies are simple.</p>'}</div>`;
+    ${state.meta.ai.enabled ? '' : '<p style="margin-top:14px;font-size:13px">✨ The full AI brain is coming soon. For now replies are simple.</p>'}</div>`;
   $$('.suggest button').forEach((b) => (b.onclick = () => sendChat(b.dataset.q)));
 }
 function md(text) {
@@ -709,7 +709,7 @@ async function openLeaderboard() {
   setNav('leaders');
   openModal('<div class="m-banner purple">🏆 Happiest Pets in the Sky</div><p class="muted">Loading…</p>');
   try {
-    const { leaderboard } = await fetch('/api/leaderboard').then((r) => r.json());
+    const { leaderboard } = await api('/leaderboard');
     $('#modal-content').innerHTML = `<div class="m-banner purple">🏆 Happiest Pets in the Sky</div><div class="landing-board">${leaderboard.map((p, i) => `
       <div class="lb-row" style="background:#f7f9fe;color:var(--ink)"><span class="rank">${['🥇', '🥈', '🥉'][i] || i + 1}</span><img src="${avatar(p.speciesKey, p.color, p.eye, 'happy', 112)}" alt="" />
       <div><b>${esc(p.name)}</b><small>${esc(p.species)} · ${esc(p.stage)} · ${esc(p.keeper)}</small></div><span class="score" style="color:#e8590c">${p.happiness}♥</span></div>`).join('') || '<p>No pets yet.</p>'}</div>`;
