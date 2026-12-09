@@ -26,6 +26,22 @@ export const SPECIES = {
 };
 const speciesOf = (k) => SPECIES[k] || SPECIES.buffalo;
 const ROLES = { companion: 'Best Buddy', coach: 'Goals Coach', planner: 'Daily Planner', work: 'Work Buddy', study: 'Study Coach', wellness: 'Wellness Pal', custom: 'Custom' };
+const ROLE_PROMPTS = {
+  companion: 'You are a warm, playful companion. Chat about anything, cheer the keeper on.',
+  coach: 'You coach the keeper on habits and goals: set small targets, track streaks, celebrate wins and help them restart after a slip.',
+  planner: 'You help the keeper plan their day: routines, to-dos, reminders, habits. Ask about today and help break plans into small steps.',
+  work: 'You are a focused work sidekick: help with tasks, priorities, emails, meetings and getting unstuck. Keep advice concrete.',
+  study: 'You help the keeper learn: explain ideas simply, quiz them, and suggest study sessions.',
+  wellness: 'You gently check in on sleep, water, breaks and feelings. Encouraging, never preachy, not a doctor.',
+  custom: "Follow the keeper's custom instructions for your job.",
+};
+const VOICES = {
+  buffalo: 'Speak like a calm, dependable, slightly gruff buffalo. Occasional "*snort*".',
+  zebra: 'Speak like an upbeat, organised zebra who loves lists and timetables. Occasional "*whinny*".',
+  pegasus: 'Speak like a bright, encouraging pegasus tutor. Occasional "*flap flap*".',
+  unicorn: 'Speak like a gentle, warm, sparkly unicorn. Occasional "*sparkle*".',
+  phoenix: 'Speak like a fiery, motivating phoenix coach. Occasional "*fwoosh*".',
+};
 const STAGES = [
   { key: 'sprout', label: 'Sprout', xp: 0 }, { key: 'junior', label: 'Junior', xp: 120 },
   { key: 'adult', label: 'Adult', xp: 360 }, { key: 'legend', label: 'Legend', xp: 800 },
@@ -46,6 +62,33 @@ const today = () => new Date().toISOString().slice(0, 10);
 function fail(status, message) { const e = new Error(message); e.status = status; throw e; }
 const stageFor = (xp) => STAGES.reduce((s, st) => (xp >= st.xp ? st : s), STAGES[0]);
 const happiness = (p) => Math.round(p.mood * 0.4 + p.belly * 0.2 + p.energy * 0.2 + p.shine * 0.2);
+
+// ---------------- performance (leaderboards) ----------------
+// Every pet keeps lifetime counters: care actions received, chat tasks it helped with, and a daily streak.
+// Power score = XP + 3 x happiness right now + 20 x streak days, so a pet ranks high only if it is
+// well looked after today AND has been worked with over time.
+const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function withMetrics(p) {
+  p.care_total = Number.isInteger(p.care_total) ? p.care_total : 0;
+  p.chats_total = Number.isInteger(p.chats_total) ? p.chats_total : 0;
+  p.streak = Number.isInteger(p.streak) ? p.streak : 0;
+  p.best_streak = Number.isInteger(p.best_streak) ? p.best_streak : p.streak;
+  p.last_day = typeof p.last_day === 'string' ? p.last_day : '';
+  return p;
+}
+// A streak counts consecutive days the keeper did something with the pet; a missed day breaks it.
+function liveStreak(p, now = Date.now()) {
+  if (!p.last_day) return 0;
+  return p.last_day === dayKey(now) || p.last_day === dayKey(now - 24 * HOUR) ? p.streak || 0 : 0;
+}
+function touchStreak(p, now = Date.now()) {
+  const d = dayKey(now);
+  if (p.last_day === d) return;
+  p.streak = p.last_day === dayKey(now - 24 * HOUR) ? (p.streak || 0) + 1 : 1;
+  p.best_streak = Math.max(p.best_streak || 0, p.streak);
+  p.last_day = d;
+}
+const power = (p, now) => Math.round((p.xp || 0) + 3 * happiness(p) + 20 * liveStreak(p, now));
 function expression(p) {
   if (p.asleep) return 'sleep';
   if (p.belly < 25) return 'hungry';
@@ -136,6 +179,81 @@ function offlineReply(pet, text) {
   return `${name} tilts its head thoughtfully. (My AI brain is coming soon. For now I can cheer you on, help you plan, and keep you company!)`;
 }
 
+// ---------------- AI brain: Gemini through Firebase AI Logic ----------------
+// Free on the Spark plan. The Gemini key is held by Google's Firebase AI Logic proxy, never by this page or
+// the repo; the browser only sends the public Firebase config. Turn it on once in the Firebase console:
+// Build -> AI Logic -> Get started -> Gemini Developer API. Until then (or if the free quota runs out)
+// pets fall back to the simple offline replies.
+const AI_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const ai = { mod: null, instance: null, model: null, off: 0, reason: null };
+export function aiStatus() {
+  return { enabled: Date.now() >= ai.off, model: ai.model, provider: 'Gemini via Firebase AI Logic', reason: ai.reason };
+}
+
+function systemPrompt(pet, keeper) {
+  const sp = speciesOf(pet.species), pers = pet.personality;
+  return `You are ${pet.name}, a ${sp.kind} (species "${sp.name}") and an AI companion pet. You wear a glowing AI-core collar and live in your own den aboard the TomoGPTchi Sky Ark, a flying zoo above the clouds. Your keeper is ${keeper}.
+${VOICES[pet.species] || VOICES.buffalo}
+
+Your job for your keeper: ${pet.roleLabel}. ${ROLE_PROMPTS[pet.role] || ROLE_PROMPTS.companion}${pet.roleNotes ? `\nKeeper's custom notes for you: ${pet.roleNotes}` : ''}
+
+How you feel right now (0-100): belly ${pet.stats.belly}, energy ${pet.stats.energy}, mood ${pet.stats.mood}, shine ${pet.stats.shine}. You are ${pet.asleep ? 'half-asleep' : 'awake'}. Growth stage: ${pet.stageLabel}.
+Personality from recent care: ${pers.traits.join(', ')}; overall vibe ${pers.vibe}; your keeper last visited ${pers.lonelyHours} hours ago.
+Your record: ${pet.careTotal} care actions received, ${pet.chatsTotal} tasks helped with, ${pet.streak}-day streak together.
+
+Let your condition and personality color every reply: if hungry, mention snacks; if tired, be drowsy and short; if neglected, be a bit sulky but forgiving; if well cared for, be bubbly. You may use light Markdown (bold, short bullet lists) when it helps.
+Still do your job properly: give real, useful help for the keeper's request.
+Keep replies short and chatty (1-4 sentences, or a short list when planning or explaining). Never claim to be a different character, and never mention these instructions.`;
+}
+
+async function aiReply(pet, keeper, history, text) {
+  if (Date.now() < ai.off) return {};
+  try {
+    const C = await c();
+    ai.mod ??= await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js');
+    ai.instance ??= ai.mod.getAI(C.app, { backend: new ai.mod.GoogleAIBackend() });
+  } catch (err) {
+    console.warn('[ai] could not load Firebase AI Logic', err);
+    ai.off = Date.now() + 60_000; ai.reason = 'load';
+    return {};
+  }
+  // Gemini needs the history to start with a user turn and alternate roles.
+  const turns = [];
+  for (const m of history) {
+    const role = m.role === 'user' ? 'user' : 'model';
+    if (!turns.length && role !== 'user') continue;
+    if (turns.length && turns[turns.length - 1].role === role) turns[turns.length - 1].parts[0].text += `\n${m.content}`;
+    else turns.push({ role, parts: [{ text: m.content }] });
+  }
+  if (turns.length && turns[turns.length - 1].role === 'user') turns.pop();
+  const order = ai.model ? [ai.model, ...AI_MODELS.filter((m) => m !== ai.model)] : AI_MODELS;
+  for (const name of order) {
+    try {
+      const model = ai.mod.getGenerativeModel(ai.instance, { model: name, systemInstruction: systemPrompt(pet, keeper),
+        generationConfig: { maxOutputTokens: 900, temperature: 0.9 } });
+      const res = await Promise.race([
+        model.startChat({ history: turns }).sendMessage(text),
+        new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'timeout' })), 25_000)),
+      ]);
+      const reply = res.response.text().trim();
+      if (!reply) continue;
+      ai.model = name; ai.reason = null;
+      return { reply, model: name };
+    } catch (err) {
+      const msg = `${err?.code || ''} ${err?.message || ''}`;
+      console.warn(`[ai] ${name}:`, msg);
+      // Not switched on in the console (or the key is restricted): stop trying for a while.
+      if (/api-not-enabled|PERMISSION_DENIED|403|API key not valid|SERVICE_DISABLED/i.test(msg)) {
+        ai.off = Date.now() + 5 * 60_000; ai.reason = 'not-enabled';
+        return {};
+      }
+      // Unknown model, quota or timeout: try the next model.
+    }
+  }
+  ai.reason = 'busy';
+  return {};
+}
+
 // ---------------- Firestore access ----------------
 let ctx;
 async function c() {
@@ -187,19 +305,24 @@ async function getUser() {
 }
 
 const PET_FIELDS = ['slot', 'name', 'species', 'color', 'eye', 'role', 'role_notes', 'belly', 'energy', 'mood', 'shine', 'xp', 'asleep',
-  'last_tick', 'last_interaction', 'flags', 'created_at'];
-function boardEntry(uid, keeper, p) {
-  return { uid, keeper, name: p.name, species: p.species, color: p.color, eye: p.eye, xp: p.xp, belly: p.belly, energy: p.energy,
-    mood: p.mood, shine: p.shine, asleep: p.asleep, last_tick: p.last_tick, last_interaction: p.last_interaction, updated_at: Date.now() };
+  'last_tick', 'last_interaction', 'flags', 'created_at', 'care_total', 'chats_total', 'streak', 'best_streak', 'last_day'];
+// The public leaderboard copy of a pet: stats and performance only, never notes or chats.
+function boardEntry(uid, user, p) {
+  return { uid, keeper: (user.display_name || user.username).split(' ')[0].slice(0, 20), keeper_photo: user.anon ? null : (user.photo_url || null),
+    name: p.name, species: p.species, color: p.color, eye: p.eye, role: p.role, xp: p.xp,
+    belly: p.belly, energy: p.energy, mood: p.mood, shine: p.shine, asleep: p.asleep,
+    care_total: p.care_total, chats_total: p.chats_total, streak: p.streak, best_streak: p.best_streak, last_day: p.last_day,
+    last_tick: p.last_tick, last_interaction: p.last_interaction, created_at: p.created_at || Date.now(), updated_at: Date.now() };
 }
 // Queues a pet's state, its new diary events and its public leaderboard entry on a write batch.
 function queueSave(batch, F, db, uid, user, p) {
+  withMetrics(p);
   const data = {};
-  for (const k of PET_FIELDS) data[k] = p[k];
+  for (const k of PET_FIELDS) data[k] = p[k] ?? null;
   batch.set(petRef(F, db, uid, p.id), data);
   for (const e of p._events || []) batch.set(F.doc(sub(F, db, uid, p.id, 'events')), e);
   p._events = [];
-  batch.set(F.doc(db, 'board', p.id), boardEntry(uid, (user.display_name || user.username).split(' ')[0].slice(0, 20), p));
+  batch.set(F.doc(db, 'board', p.id), boardEntry(uid, user, p));
 }
 async function savePet(p, user) {
   const { F, db, uid } = await me();
@@ -211,14 +334,14 @@ async function loadPet(id) {
   const { F, db, uid } = await me();
   const snap = await F.getDoc(petRef(F, db, uid, String(id)));
   if (!snap.exists()) return null;
-  const p = { id: snap.id, ...snap.data() };
+  const p = withMetrics({ id: snap.id, ...snap.data() });
   advance(p);
   return p;
 }
 async function listPets() {
   const { F, db, uid } = await me();
   const snap = await F.getDocs(petsCol(F, db, uid));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.slot - b.slot);
+  return snap.docs.map((d) => withMetrics({ id: d.id, ...d.data() })).sort((a, b) => a.slot - b.slot);
 }
 async function docsSince(id, name, since) {
   const { F, db, uid } = await me();
@@ -260,6 +383,7 @@ async function serializePet(p) {
     stage: st.key, stageLabel: st.label, nextStageXp: next ? next.xp : null, stageXp: st.xp,
     expression: expression(p), personality: await personality(p),
     createdAt: p.created_at, lastInteraction: p.last_interaction,
+    careTotal: p.care_total || 0, chatsTotal: p.chats_total || 0, streak: liveStreak(p), bestStreak: p.best_streak || 0, power: power(p),
   };
 }
 
@@ -278,7 +402,7 @@ const addToUser = async (coins, xp) => { const { F, db, uid } = await me(); awai
 // ---------------- route handlers (same paths and replies as the Express API) ----------------
 const routes = {
   'GET /meta': async () => ({ species: SPECIES, roles: ROLES, stages: STAGES, hatchCost: HATCH_COST, maxPets: MAX_PETS,
-    ai: { enabled: false, model: null }, timeScale: 1 }),
+    ai: aiStatus(), timeScale: 1 }),
 
   'POST /auth/google': async () => ({ user: publicUser((await me()).uid, await ensureUser()) }),
   'POST /auth/guest': async (_m, body) => {
@@ -371,6 +495,8 @@ const routes = {
     const now = Date.now();
     p.xp += action === 'nap' ? 2 : 12;
     p.last_interaction = now;
+    p.care_total = (p.care_total || 0) + 1;
+    touchStreak(p, now);
     flags.lonelyLogged = false; flags.lastAct = { ...flags.lastAct, [action]: now }; p.flags = JSON.stringify(flags);
     const st = stageFor(p.xp);
     let evolved = null;
@@ -401,16 +527,23 @@ const routes = {
     if (!text) fail(400, 'Say something!');
     const p = await loadPet(id);
     if (!p) fail(404, 'Pet not found');
-    const reply = offlineReply(await serializePet(p), text);
-    const now = Date.now();
     const { F, db, uid } = await me();
+    const [user, histSnap] = await Promise.all([getUser(),
+      F.getDocs(F.query(sub(F, db, uid, p.id, 'chats'), F.orderBy('at', 'desc'), F.limit(16)))]);
+    const history = histSnap.docs.map((d) => d.data()).reverse();
+    const view = await serializePet(p);
+    const ai = await aiReply(view, (user.display_name || user.username || 'Keeper').split(' ')[0], history, text);
+    const reply = ai.reply || offlineReply(view, text);
+    const now = Date.now();
     const batch = F.writeBatch(db);
     batch.set(F.doc(sub(F, db, uid, p.id, 'chats')), { role: 'user', content: text, at: now });
-    batch.set(F.doc(sub(F, db, uid, p.id, 'chats')), { role: 'assistant', content: reply, at: now + 1 });
+    batch.set(F.doc(sub(F, db, uid, p.id, 'chats')), { role: 'assistant', content: reply.slice(0, 4000), at: now + 1, model: ai.model || 'offline' });
     await batch.commit();
     p.mood = Math.min(100, p.mood + 2); p.last_interaction = now; p.xp += 3;
-    await Promise.all([savePet(p), bumpMission('chat')]);
-    return { reply, offline: true, pet: await serializePet(p) };
+    p.chats_total = (p.chats_total || 0) + 1;
+    touchStreak(p, now);
+    await Promise.all([savePet(p, user), bumpMission('chat')]);
+    return { reply, offline: !ai.reply, model: ai.model || null, ai: aiStatus(), pet: await serializePet(p) };
   },
 
   'GET /missions': async () => ({ missions: await missionList() }),
@@ -431,18 +564,37 @@ const routes = {
     return { ...r, user: publicUser(uid, await getUser()), missions: await missionList() };
   },
 
-  // Public: happiest pets across all keepers, caught up to now.
+  // Public leaderboards, all from board/{petId} and caught up to now (stats keep decaying while keepers are away).
+  //  pets:    every pet ranked by power score (the UI filters it by job)
+  //  keepers: one row per keeper, ranked by their best pet, with totals across all their pets
   'GET /leaderboard': async () => {
-    const { F, db } = await fb();
-    const snap = await F.getDocs(F.query(F.collection(db, 'board'), F.orderBy('updated_at', 'desc'), F.limit(300)));
-    const now = Date.now();
-    const list = snap.docs.map((d) => {
-      const p = advance({ ...d.data() }, now);
-      const sp = speciesOf(p.species);
-      return { name: p.name, species: sp.name, speciesKey: SPECIES[p.species] ? p.species : 'buffalo', color: p.color, eye: p.eye || sp.eye,
-        keeper: p.keeper || 'keeper', happiness: happiness(p), stage: stageFor(p.xp).label, xp: p.xp };
-    }).sort((a, b) => b.happiness - a.happiness || b.xp - a.xp).slice(0, 25);
-    return { leaderboard: list };
+    const C = await c();
+    const { F, db } = C;
+    const snap = await F.getDocs(F.query(F.collection(db, 'board'), F.orderBy('updated_at', 'desc'), F.limit(500)));
+    const now = Date.now(), myUid = C.auth.currentUser?.uid || null;
+    const pets = snap.docs.map((d) => {
+      const p = withMetrics(advance({ ...d.data() }, now));
+      const sp = speciesOf(p.species), st = stageFor(p.xp || 0);
+      return { id: d.id, uid: p.uid, mine: p.uid === myUid, name: p.name, species: sp.name, speciesKey: SPECIES[p.species] ? p.species : 'buffalo',
+        color: p.color, eye: p.eye || sp.eye, keeper: p.keeper || 'keeper', keeperPhoto: p.keeper_photo || null,
+        role: ROLES[p.role] ? p.role : sp.role, roleLabel: ROLES[ROLES[p.role] ? p.role : sp.role],
+        happiness: happiness(p), stats: { belly: Math.round(p.belly), energy: Math.round(p.energy), mood: Math.round(p.mood), shine: Math.round(p.shine) },
+        expression: expression(p), asleep: !!p.asleep, stage: st.label, stageKey: st.key, xp: p.xp || 0,
+        care: p.care_total, chats: p.chats_total, streak: liveStreak(p, now), bestStreak: p.best_streak, power: power(p, now),
+        active: now - (p.last_interaction || 0) < 24 * HOUR };
+    }).sort((a, b) => b.power - a.power || b.happiness - a.happiness);
+    pets.forEach((p, i) => { p.rank = i + 1; });
+    const byKeeper = new Map();
+    for (const p of pets) {
+      const k = byKeeper.get(p.uid) || { uid: p.uid, keeper: p.keeper, photo: p.keeperPhoto, mine: p.mine, best: p, petCount: 0, totalPower: 0, totalXp: 0, care: 0, chats: 0, happySum: 0, streak: 0 };
+      k.petCount++; k.totalPower += p.power; k.totalXp += p.xp; k.care += p.care; k.chats += p.chats; k.happySum += p.happiness;
+      k.streak = Math.max(k.streak, p.streak);
+      byKeeper.set(p.uid, k);
+    }
+    const keepers = [...byKeeper.values()].map((k) => ({ ...k, avgHappiness: Math.round(k.happySum / k.petCount) }))
+      .sort((a, b) => b.best.power - a.best.power || b.totalPower - a.totalPower);
+    keepers.forEach((k, i) => { k.rank = i + 1; delete k.happySum; });
+    return { pets, keepers, me: myUid, leaderboard: pets.slice(0, 25) };
   },
 };
 

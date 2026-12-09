@@ -13,7 +13,19 @@ Built for PS3 *TomoGPTchi, a Full-Stack AI Robot Pet*.
 - **Cloud Firestore** stores every keeper's Sky Ark. The game rules (stat decay, care actions, coins, missions, adoption) run in the browser (`public/js/backend.js`).
 - **`firestore.rules`** let each keeper read and write only their own `users/{uid}` tree, and validate stats and names. The public leaderboard (`board/`) holds no notes or chats.
 - **Decay while logged out** is computed from each pet's last timestamp whenever the Ark is opened, so hours away are fully applied, with "while you were away" events.
-- **The AI chat brain** is the next step. It needs server-side code, so the Claude key never reaches the browser. The Express API and Cloud Functions version is ready in `server/` (Blaze plan, or any Node host). Switching back is one file, `public/js/api.js`. Until then, pets answer with built-in offline replies.
+- **AI chat brain: Gemini through Firebase AI Logic** (free on Spark, no API key in the page or the repo; the key stays in Google's AI Logic proxy). `public/js/backend.js` tries `gemini-4-hydrogen`, then `gemini-3.8-flash`, then `gemini-3.5-flash-lite`, and falls back to built-in offline replies if AI Logic is off or the free quota runs out. The system prompt carries the species voice, job, keeper notes, live stats, personality traits and the pet's track record. Turn it on once: Firebase console → **Build → AI Logic → Get started → Gemini Developer API**.
+- **Claude (optional, paid)**: the Claude API has no free tier, and its key must stay on a server. The Express/Cloud Functions version in `server/` (`server/ai.js`, `claude-opus-5-5`) is ready for the Blaze plan or any Node host; switching is one file, `public/js/api.js`.
+
+### Sky Arena leaderboards
+
+Every pet keeps lifetime counters in Firestore (`care_total`, `chats_total`, `streak`, `best_streak`, `last_day`), copied with its stats to the public `board/{petId}` entry.
+
+**⚡ Power = XP + 3 × happiness right now + 20 × streak days.** Stats keep decaying on the board too, so a neglected pet slides down even while its keeper is away.
+
+- **🌍 Global**: keepers compete, one row per keeper, ranked by their best pet, with pet count, average happiness, tasks helped and best streak.
+- **🐾 Top Pets**: every pet ranked by power, with a filter per job (Work Buddy, Study Coach and so on).
+- **🏠 My Pets**: your own pets ranked by power, happiness, care given, tasks helped, streak or XP, each with its global rank and its rank within its job.
+- A "you" bar shows your place and how much power you need to pass the next keeper, plus a tip on what to do.
 
 Deploy: `firebase deploy --only hosting,firestore:rules`
 
@@ -40,7 +52,7 @@ Deploy: `firebase deploy --only hosting,firestore:rules`
 | Pet visibly reacts to its state | Detailed eyes with lids, brows, pupils and tears change per mood (happy, love, hungry, tired, sleepy, sad, dirty); emote bubbles; slower when tired; sleeps in its shelter; alert badges on the roster and map |
 | Real backend; AI only through the backend; no keys in the browser or repo | Express API; the Anthropic SDK is called only in `server/ai.js`; the key lives in `.env` (git-ignored) |
 | **Bonus** chat personality reflects recent care | Traits computed from the last 48h of care feed the system prompt, with the species voice, job and the keeper's notes |
-| **Bonus** public leaderboard | `/api/leaderboard`, shown on the landing page and in the app |
+| **Bonus** public leaderboard | Sky Arena: global keeper board (best pet each), top pets by job, and a personal board, all from Firestore `board/` |
 | **Bonus** device sensors | Shake to play; mic in chat, saying "wake up" wakes a sleeping pet |
 | **Bonus** growth stages | Sprout → Junior → Adult → Legend: size and accessories (bow, saddle blanket, crown) with an evolution celebration |
 
@@ -103,6 +115,8 @@ public/
   js/world.js      Three.js sky ark: hull, engines, dens, pets, visitors, cameras, tour, walk mode
   js/creatures.js  voxel animals with detailed eyes, stage accessories, people, portraits
   js/main.js       website + app UI: landing, sign-in, tour, adoption, pet panel, chat app, missions
+  js/backend.js    game rules + Firestore data layer + Gemini chat (runs in the browser on Spark)
+  js/arena.js      Sky Arena leaderboards (global, top pets by job, my pets)
 ```
 
 ## API

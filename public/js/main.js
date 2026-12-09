@@ -1,6 +1,7 @@
 // TomoGPTchi Sky Ark: website + game UI controller.
 import { World, THEMES, plotCenter } from './world.js';
 import { portrait, avatar } from './creatures.js';
+import { renderArena, landingBoard } from './arena.js';
 import { api } from './api.js';
 import { sfx, setSound, soundEnabled } from './sound.js';
 import { googleIdToken, firebaseSignOut, friendlyAuthError } from './firebase.js';
@@ -107,14 +108,8 @@ function renderHerd() {
   bindSignin();
 }
 async function loadLandingBoard() {
-  try {
-    const { leaderboard } = await api('/leaderboard');
-    $('#landing-board').innerHTML = leaderboard.slice(0, 5).map((p, i) => `
-      <div class="lb-row"><span class="rank">${['🥇', '🥈', '🥉'][i] || i + 1}</span>
-        <img src="${avatar(p.speciesKey, p.color, p.eye, 'happy', 112)}" alt="" />
-        <div><b>${esc(p.name)}</b><small>${esc(p.species)} · ${esc(p.stage)} · keeper ${esc(p.keeper)}</small></div>
-        <span class="score">${p.happiness}♥</span></div>`).join('') || '<p class="muted center">No pets yet. Be the first keeper!</p>';
-  } catch { $('#landing-board').innerHTML = '<p class="center">Leaderboard unavailable.</p>'; }
+  try { $('#landing-board').innerHTML = landingBoard(await api('/leaderboard')); }
+  catch { $('#landing-board').innerHTML = '<p class="center">Leaderboard unavailable.</p>'; }
 }
 
 function bindSignin() { $$('[data-signin]').forEach((b) => { b.onclick = () => (state.signedIn ? enterApp() : openSignin()); }); }
@@ -337,6 +332,8 @@ function renderPanel() {
   const pct = p.nextStageXp ? ((p.xp - p.stageXp) / (p.nextStageXp - p.stageXp)) * 100 : 100;
   $('#pp-xp').style.width = `${Math.min(100, pct)}%`;
   $('#pp-xp-text').textContent = p.nextStageXp ? `${p.xp}/${p.nextStageXp} XP` : 'MAX';
+  $('#pp-power').innerHTML = `<b>⚡ ${p.power ?? 0}</b><span>🔥 ${p.streak || 0}d</span><span>💬 ${p.chatsTotal || 0}</span><span>🍎 ${p.careTotal || 0}</span><em>🏆 ›</em>`;
+  $('#pp-power').onclick = () => openLeaderboard('mine');
   $('#pp-mood').textContent = `${p.name} ${p.asleep ? EXPR_TEXT.sleep : EXPR_TEXT[p.expression] || ''} · overall ${VIBE[p.personality.vibe]}`;
   $('#pp-stats').innerHTML = statRows(p);
   $('#pp-actions').innerHTML = actionButtons(p);
@@ -497,7 +494,7 @@ async function hatch() {
       fx.classList.add('hidden');
       $('#adopt').classList.add('hidden'); world.setInset(0, 0);
       state.user.coins -= r.cost; renderHud();
-      state.pets.push(r.pet); world.setPets(state.pets); renderRoster();
+      updatePet(r.pet);
       state.tab = 'den'; openPet(r.pet.id);
       setTimeout(() => world.perform(r.pet.id, 'pat'), 600);
       toast(`${r.pet.name} moved in! Try each thing in the den.`, 'good');
@@ -565,9 +562,10 @@ function renderChatChrome() {
   const statusCol = p.asleep ? '#868e96' : p.happiness > 60 ? '#2f9e44' : p.happiness > 35 ? '#f08c00' : '#e03131';
   $('#ca-top').innerHTML = `<img src="${avatar(p.species, p.color, p.eye, p.asleep ? 'sleep' : p.expression, 96)}" alt="" />
     <div><h3>${esc(p.name)}</h3><small class="status" style="--sc:${statusCol}">${esc(p.roleLabel)} · ${p.asleep ? 'asleep' : EXPR_TEXT[p.expression]?.replace(/^is /, '') || 'happy'}</small></div>
-    <span class="sp"></span>
+    <span class="sp"></span><span id="ai-badge"></span>
     <button class="btn btn-ghost-dark small" id="ca-den">🏠 Visit den</button>`;
   $('#ca-den').onclick = () => { closeChat(); openPet(p.id); };
+  renderAiBadge();
   $('#ca-info').innerHTML = `
     <div class="card" style="--a:${S.a};--b:${S.b};--edge:${S.edge}"><img src="${portrait(p.species, p.color, p.eye, p.asleep ? 'sleep' : p.expression, 300)}" alt="" /><b>${esc(p.name)}</b>${esc(p.speciesName)} · ${esc(p.stageLabel)}</div>
     <h4>How ${esc(p.name)} feels</h4><div class="stats">${statRows(p)}</div>
@@ -576,6 +574,13 @@ function renderChatChrome() {
     ${p.roleNotes ? `<h4>Your notes</h4><div class="notes">${esc(p.roleNotes)}</div>` : ''}`;
   $$('#ca-info .act').forEach((b) => (b.onclick = () => doAction(p.id, b.dataset.action, b)));
   $('#ca-input').placeholder = p.asleep ? `${p.name} is asleep. Say "wake up!"` : `Message ${p.name}…`;
+}
+function renderAiBadge() {
+  const el = $('#ai-badge'); if (!el) return;
+  const on = state.meta.ai.enabled;
+  el.className = `ai-badge ${on ? 'on' : ''}`;
+  el.textContent = on ? `🧠 ${state.meta.ai.model ? state.meta.ai.model.replace(/^gemini-/, 'Gemini ') : 'Gemini AI'}` : '💤 Simple replies';
+  el.title = on ? 'Replies come from Gemini through Firebase AI Logic' : 'AI is off: turn on Firebase AI Logic in the Firebase console';
 }
 async function loadThread() {
   const id = state.chatPet, th = $('#ca-thread');
@@ -596,7 +601,7 @@ function renderEmpty() {
     <h2>Hi, I'm ${esc(p.name)}!</h2>
     <p>Your ${esc(p.roleLabel.toLowerCase())}. What should we work on?</p>
     <div class="suggest">${sugg.map(([t, q]) => `<button data-q="${esc(q)}"><b>${esc(t)}</b>${esc(q)}</button>`).join('')}</div>
-    ${state.meta.ai.enabled ? '' : '<p style="margin-top:14px;font-size:13px">✨ The full AI brain is coming soon. For now replies are simple.</p>'}</div>`;
+    <p class="ai-note">${state.meta.ai.enabled ? '🧠 Powered by Gemini (free, through Firebase AI Logic)' : '✨ The AI brain is resting, so replies are simple for now.'}</p></div>`;
   $$('.suggest button').forEach((b) => (b.onclick = () => sendChat(b.dataset.q)));
 }
 function md(text) {
@@ -656,6 +661,7 @@ async function sendChat(textArg) {
     body.innerHTML = md(r.reply);
     $('[data-copy]', el).onclick = () => { navigator.clipboard?.writeText(r.reply); toast('Copied'); };
     sfx.beep();
+    if (r.ai) { const was = state.meta.ai.enabled; state.meta.ai = r.ai; if (was !== r.ai.enabled || r.model) renderAiBadge(); }
     state.missions.forEach((m) => { if (m.key === 'chat') m.progress = Math.min(m.goal, m.progress + 1); });
     updatePet(r.pet); renderHud();
   } catch (err) { typing.remove(); addMsg('assistant', `(${err.message})`); }
@@ -678,8 +684,8 @@ $('#ca-mic').onclick = () => {
 };
 
 // ---------------- modals ----------------
-function openModal(html) { $('#modal-content').innerHTML = html; $('#modal').classList.remove('hidden'); }
-function closeModal() { $('#modal').classList.add('hidden'); $('#modal-content').innerHTML = ''; if (!$('#chat-app').classList.contains('hidden')) setNav('chat'); else setNav('ark'); }
+function openModal(html) { $('#modal .modal-card').classList.remove('arena-card'); $('#modal-content').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function closeModal() { $('#modal').classList.add('hidden'); $('#modal .modal-card').classList.remove('arena-card'); $('#modal-content').innerHTML = ''; if (!$('#chat-app').classList.contains('hidden')) setNav('chat'); else setNav('ark'); }
 $('#modal-close').onclick = closeModal;
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 window.addEventListener('keydown', (e) => {
@@ -705,15 +711,20 @@ async function openMissions() {
   };
   openModal(''); render();
 }
-async function openLeaderboard() {
+async function openLeaderboard(tab = 'keepers') {
   setNav('leaders');
-  openModal('<div class="m-banner purple">🏆 Happiest Pets in the Sky</div><p class="muted">Loading…</p>');
+  openModal('<div class="arena"><div class="ar-loading"><span>🏆</span>Loading the Sky Arena…</div></div>');
+  $('#modal .modal-card').classList.add('arena-card');
   try {
-    const { leaderboard } = await api('/leaderboard');
-    $('#modal-content').innerHTML = `<div class="m-banner purple">🏆 Happiest Pets in the Sky</div><div class="landing-board">${leaderboard.map((p, i) => `
-      <div class="lb-row" style="background:#f7f9fe;color:var(--ink)"><span class="rank">${['🥇', '🥈', '🥉'][i] || i + 1}</span><img src="${avatar(p.speciesKey, p.color, p.eye, 'happy', 112)}" alt="" />
-      <div><b>${esc(p.name)}</b><small>${esc(p.species)} · ${esc(p.stage)} · ${esc(p.keeper)}</small></div><span class="score" style="color:#e8590c">${p.happiness}♥</span></div>`).join('') || '<p>No pets yet.</p>'}</div>`;
-  } catch { $('#modal-content').innerHTML = '<p>Could not load the leaderboard.</p>'; }
+    const data = await api('/leaderboard');
+    if ($('#modal').classList.contains('hidden')) return;
+    sfx.coin?.();
+    renderArena($('#modal-content'), data, {
+      myPets: state.pets, tab,
+      onAdopt: () => { closeModal(); openAdopt(); },
+      onOpenPet: (id) => { closeModal(); openPet(id); },
+    });
+  } catch (err) { console.error(err); $('#modal-content').innerHTML = '<p>Could not load the leaderboard.</p>'; }
 }
 function openHelp() {
   openModal(`<div class="m-banner navy">How to play</div><div class="help-grid">

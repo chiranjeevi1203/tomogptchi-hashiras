@@ -25,7 +25,7 @@ function load() {
     const db = F.getFirestore(app);
     // Resolves once Firebase has restored any saved sign-in from a previous visit.
     const authReady = new Promise((resolve) => { const off = A.onAuthStateChanged(auth, () => { off(); resolve(); }); });
-    return { A, F, auth, db, authReady };
+    return { A, F, app, auth, db, authReady };
   })();
   return ready;
 }
