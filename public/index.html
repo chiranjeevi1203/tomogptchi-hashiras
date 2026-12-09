@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>TomoGPTchi Isles</title>
+  <meta name="description" content="Hatch, raise and chat with robot pets on your own floating sky sanctuary." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2306d6a0'/><rect x='4' y='5' width='3' height='3' fill='%23111'/><rect x='9' y='5' width='3' height='3' fill='%23111'/><rect x='5' y='11' width='6' height='2' fill='%23111'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/three.module.js" } }
+  </script>
+</head>
+<body class="day">
+  <canvas id="world"></canvas>
+
+  <!-- ============ Title screen ============ -->
+  <section id="title-screen" class="screen">
+    <div class="logo">
+      <div class="logo-top">TOMO<span>GPT</span>CHI</div>
+      <div class="logo-bottom">ISLES</div>
+    </div>
+    <p class="tagline">Hatch robot pets. Raise them in the clouds. Chat with them for real.</p>
+    <button id="btn-begin" class="btn btn-big btn-gold pulse">Tap to Begin</button>
+  </section>
+
+  <!-- ============ Auth ============ -->
+  <section id="auth-screen" class="screen hidden">
+    <div class="panel wood auth-card">
+      <div class="tabs">
+        <button class="tab active" data-auth="login">Log In</button>
+        <button class="tab" data-auth="signup">New Keeper</button>
+      </div>
+      <form id="auth-form" autocomplete="on">
+        <label>Keeper name<input id="auth-user" name="username" autocomplete="username" maxlength="20" required /></label>
+        <label>Password<input id="auth-pass" name="password" type="password" autocomplete="current-password" minlength="6" required /></label>
+        <div id="auth-error" class="error"></div>
+        <button type="submit" class="btn btn-big btn-green" id="auth-submit">Enter the Isles</button>
+      </form>
+      <p class="hint">Each keeper gets their own floating sanctuary and their own pets.</p>
+    </div>
+  </section>
+
+  <!-- ============ HUD ============ -->
+  <header id="hud" class="hidden">
+    <div class="hud-left">
+      <div class="chip keeper"><span class="keeper-badge" id="keeper-level">1</span><span id="keeper-name">Keeper</span></div>
+      <div class="chip coins"><span class="coin-icon"></span><span id="coin-count">0</span></div>
+    </div>
+    <div class="hud-right">
+      <button class="hud-btn" id="btn-missions" title="Missions"><span>★</span><i id="mission-dot" class="dot hidden"></i></button>
+      <button class="hud-btn" id="btn-leaderboard" title="Happiest pets">🏆</button>
+      <button class="hud-btn" id="btn-hatch" title="Hatch a new pet">🥚</button>
+      <button class="hud-btn" id="btn-pixel" title="Pixel mode">▦</button>
+      <button class="hud-btn" id="btn-sound" title="Sound">♪</button>
+      <button class="hud-btn" id="btn-logout" title="Log out">⏻</button>
+    </div>
+  </header>
+
+  <div id="minimap-wrap" class="hidden">
+    <canvas id="minimap" width="180" height="220"></canvas>
+    <div class="minimap-label">SKY MAP</div>
+  </div>
+
+  <div id="roster" class="hidden"></div>
+
+  <!-- ============ Pet panel ============ -->
+  <aside id="pet-panel" class="hidden">
+    <div class="panel-head">
+      <div class="pet-portrait"><canvas id="portrait" width="96" height="96"></canvas></div>
+      <div class="pet-id">
+        <div class="pet-name" id="pp-name">Name</div>
+        <div class="pet-sub" id="pp-sub">Species</div>
+        <div class="xp-row"><span class="stage-badge" id="pp-stage">Sprout</span><div class="xp-bar"><i id="pp-xp"></i></div></div>
+      </div>
+      <button class="close" id="pp-close" aria-label="Close">✕</button>
+    </div>
+    <nav class="pp-tabs">
+      <button class="pp-tab active" data-tab="care">Care</button>
+      <button class="pp-tab" data-tab="chat">Chat</button>
+      <button class="pp-tab" data-tab="custom">Customize</button>
+    </nav>
+
+    <div class="pp-body" data-body="care">
+      <div class="stats">
+        <div class="stat" data-stat="belly"><span class="s-icon">🍪</span><span class="s-name">Belly</span><div class="bar"><i></i></div><b>0</b></div>
+        <div class="stat" data-stat="energy"><span class="s-icon">🔋</span><span class="s-name">Energy</span><div class="bar"><i></i></div><b>0</b></div>
+        <div class="stat" data-stat="mood"><span class="s-icon">💛</span><span class="s-name">Mood</span><div class="bar"><i></i></div><b>0</b></div>
+        <div class="stat" data-stat="shine"><span class="s-icon">✨</span><span class="s-name">Shine</span><div class="bar"><i></i></div><b>0</b></div>
+      </div>
+      <div class="actions">
+        <button class="act" data-action="feed"><span>🍪</span>Feed</button>
+        <button class="act" data-action="charge"><span>⚡</span>Charge</button>
+        <button class="act" data-action="play"><span>⚽</span>Play</button>
+        <button class="act" data-action="clean"><span>🫧</span>Clean</button>
+        <button class="act" data-action="nap"><span>🌙</span><em id="nap-label">Nap</em></button>
+        <button class="act" data-action="pat"><span>✋</span>Pat</button>
+      </div>
+      <div class="personality">
+        <div class="section-title">Personality <small>(from recent care)</small></div>
+        <div id="pp-traits" class="traits"></div>
+        <div id="pp-vibe" class="vibe"></div>
+      </div>
+      <div class="section-title">Den diary</div>
+      <ul id="pp-events" class="events"></ul>
+    </div>
+
+    <div class="pp-body hidden" data-body="chat">
+      <div class="chat-role" id="chat-role">Best Buddy</div>
+      <div id="chat-log" class="chat-log"></div>
+      <form id="chat-form" class="chat-form">
+        <button type="button" class="mic" id="chat-mic" title="Speak">🎤</button>
+        <input id="chat-input" placeholder="Say something..." maxlength="1000" autocomplete="off" />
+        <button class="btn btn-green send" type="submit">Send</button>
+      </form>
+    </div>
+
+    <div class="pp-body hidden" data-body="custom">
+      <label class="field">Name<input id="cu-name" maxlength="18" /></label>
+      <div class="field">Paint<div id="cu-colors" class="swatches"></div></div>
+      <label class="field">Job
+        <select id="cu-role"></select>
+      </label>
+      <label class="field">Notes for your pet <small>(what it should help with, how it should talk)</small>
+        <textarea id="cu-notes" rows="4" maxlength="500" placeholder="e.g. Remind me about standup at 10am and keep me off my phone."></textarea>
+      </label>
+      <button class="btn btn-green" id="cu-save">Save changes</button>
+      <button class="btn btn-red small" id="cu-release">Release to the wild</button>
+    </div>
+  </aside>
+
+  <!-- ============ Modals ============ -->
+  <div id="modal" class="modal hidden">
+    <div class="panel wood modal-card">
+      <button class="close" id="modal-close" aria-label="Close">✕</button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <div id="toasts"></div>
+  <div id="sensor-hint" class="hidden"></div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

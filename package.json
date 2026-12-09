@@ -1,0 +1,22 @@
+{
+  "name": "tomogptchi-isles",
+  "version": "0.1.0",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "dev": "node --env-file-if-exists=.env --watch server/index.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "description": "TomoGPTchi Isles: a full-stack AI robot pet sanctuary in the sky",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "express": "^5.3.0",
+    "three": "^0.187.0"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  }
+}
