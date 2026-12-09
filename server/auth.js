@@ -1,6 +1,12 @@
 // Accounts and sessions: scrypt password hashes, random session tokens in an httpOnly cookie.
 import crypto from 'node:crypto';
 import { db } from './db.js';
+import { initializeApp, getApps } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+
+// Firebase Admin only needs the project ID to verify Google sign-in ID tokens.
+const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'tomogptchi-hashiras';
+const firebase = getApps()[0] || initializeApp({ projectId: FIREBASE_PROJECT_ID });
 
 const COOKIE = 'tgt_session';
 const SESSION_DAYS = 30;
@@ -27,7 +33,8 @@ function startSession(res, userId) {
 }
 
 export function publicUser(u) {
-  return { id: u.id, username: u.username, coins: u.coins, keeperXp: u.keeper_xp };
+  return { id: u.id, username: u.username, displayName: u.display_name || u.username.split('_')[0],
+    photoUrl: u.photo_url || null, google: !!u.google_uid, coins: u.coins, keeperXp: u.keeper_xp };
 }
 
 export function signup(req, res) {
@@ -57,6 +64,34 @@ export function login(req, res) {
   const b = Buffer.from(user.pass_hash, 'hex');
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     return res.status(401).json({ error: 'Wrong keeper name or password' });
+  }
+  startSession(res, user.id);
+  res.json({ user: publicUser(user) });
+}
+
+// Google sign-in through Firebase Auth: the browser sends its Firebase ID token, we verify it
+// with Firebase Admin and start our own session for the matching keeper (created on first visit).
+export async function google(req, res) {
+  const idToken = String(req.body?.idToken || '');
+  if (!idToken) return res.status(400).json({ error: 'Missing Google sign-in token' });
+  let decoded;
+  try { decoded = await getAuth(firebase).verifyIdToken(idToken); }
+  catch { return res.status(401).json({ error: 'Google sign-in could not be verified. Please try again.' }); }
+  if (decoded.firebase?.sign_in_provider !== 'google.com') return res.status(401).json({ error: 'Please sign in with Google' });
+  const name = String(decoded.name || decoded.email?.split('@')[0] || 'Keeper').slice(0, 40);
+  let user = db.prepare('SELECT * FROM users WHERE google_uid = ?').get(decoded.uid);
+  if (!user) {
+    const base = name.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 12) || 'Keeper';
+    let username;
+    do { username = `${base}_${crypto.randomInt(1000, 9999)}`; } while (db.prepare('SELECT id FROM users WHERE username = ?').get(username));
+    const salt = crypto.randomBytes(16).toString('hex');
+    const info = db.prepare(`INSERT INTO users (username, pass_hash, salt, created_at, google_uid, display_name, email, photo_url)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(username, hash(crypto.randomBytes(24).toString('hex'), salt), salt, Date.now(),
+      decoded.uid, name, decoded.email || null, decoded.picture || null);
+    user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+  } else {
+    db.prepare('UPDATE users SET display_name = ?, email = ?, photo_url = ? WHERE id = ?').run(name, decoded.email || null, decoded.picture || null, user.id);
+    user = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
   }
   startSession(res, user.id);
   res.json({ user: publicUser(user) });

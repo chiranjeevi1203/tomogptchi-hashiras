@@ -3,7 +3,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
-import { signup, login, logout, guest, requireUser, publicUser } from './auth.js';
+import { signup, login, logout, guest, google, requireUser, publicUser } from './auth.js';
 import {
   SPECIES, ROLES, STAGES, act, loadPet, serializePet, missionList, claimMission,
   startScheduler, advance, savePet, happiness, stageFor, bumpMission, logEvent, TIME_SCALE,
@@ -41,6 +41,7 @@ app.post('/api/auth/login', login);
 app.post('/api/auth/logout', logout);
 // Temporary stand-in for Google sign-in: creates a demo keeper account with its own session.
 app.post('/api/auth/guest', guest);
+app.post('/api/auth/google', google);
 
 // ---------- authed ----------
 app.use('/api', requireUser);

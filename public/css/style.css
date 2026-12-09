@@ -322,6 +322,10 @@ textarea { resize: vertical; }
 .signin .btn-google { width: 100%; font-size: 17px; padding: 15px; }
 .signin input { text-align: center; }
 .signin small { color: var(--muted); font-weight: 700; }
+.si-demo { width: 100%; text-align: center; color: var(--muted); font-weight: 700; font-size: 14px; }
+.si-demo summary { cursor: pointer; }
+.si-demo[open] { display: grid; gap: 8px; justify-items: center; }
+.si-demo input { width: 100%; }
 .help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .help-grid div { background: #f7f9fe; border-radius: 14px; padding: 12px; font-weight: 700; font-size: 14px; color: #4b4f66; }
 .help-grid b { display: block; font: 400 17px var(--display); color: var(--navy); margin-bottom: 4px; }

@@ -3,6 +3,7 @@ import { World, THEMES, plotCenter } from './world.js';
 import { portrait, avatar } from './creatures.js';
 import { api } from './api.js';
 import { sfx, setSound, soundEnabled } from './sound.js';
+import { googleIdToken, firebaseSignOut, friendlyAuthError } from './firebase.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -123,15 +124,30 @@ $('#brand').addEventListener('click', (e) => { e.preventDefault(); if (document.
 function openSignin() {
   openModal(`<div class="signin">
     <h2>Welcome, Keeper!</h2>
-    <p>Sign in to get your own Sky Ark and adopt your first pet.</p>
-    <input id="si-name" maxlength="12" placeholder="Keeper name (optional)" />
-    <button class="btn btn-google" id="si-google"><svg viewBox="0 0 48 48" width="22" height="22"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>
-    <small>Google sign-in is being connected. For now this creates a demo keeper account on this device.</small>
-    <div class="error" id="si-err"></div></div>`);
+    <p>Sign in to get your own Sky Ark and adopt your first pet. Your pets are saved to your Google account.</p>
+    <button class="btn btn-google" id="si-google"><svg viewBox="0 0 48 48" width="22" height="22"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span>Continue with Google</span></button>
+    <div class="error" id="si-err"></div>
+    <details class="si-demo"><summary>Just looking? Try a demo keeper</summary>
+      <input id="si-name" maxlength="12" placeholder="Keeper name (optional)" />
+      <button class="btn btn-ghost-dark small" id="si-guest">Start demo</button>
+      <small>Demo keepers are saved on this device only.</small></details></div>`);
+  const done = () => { closeModal(); state.signedIn = true; enterApp(); };
   $('#si-google').onclick = async () => {
-    $('#si-google').disabled = true;
-    try { await api('/auth/guest', { method: 'POST', body: { name: $('#si-name').value } }); closeModal(); state.signedIn = true; enterApp(); }
-    catch (err) { $('#si-err').textContent = err.message; $('#si-google').disabled = false; }
+    const b = $('#si-google'); b.disabled = true; $('#si-err').textContent = '';
+    b.querySelector('span').textContent = 'Waiting for Google…';
+    try {
+      const idToken = await googleIdToken();
+      b.querySelector('span').textContent = 'Signing you in…';
+      await api('/auth/google', { method: 'POST', body: { idToken } });
+      done();
+    } catch (err) {
+      $('#si-err').textContent = err.code ? friendlyAuthError(err) : err.message;
+      b.disabled = false; b.querySelector('span').textContent = 'Continue with Google';
+    }
+  };
+  $('#si-guest').onclick = async () => {
+    try { await api('/auth/guest', { method: 'POST', body: { name: $('#si-name').value } }); done(); }
+    catch (err) { $('#si-err').textContent = err.message; }
   };
 }
 
@@ -153,7 +169,7 @@ async function enterApp() {
   if (first) setTimeout(startTour, 900);
   else if (!state.pets.length) setTimeout(() => openAdopt(0), 900);
   else {
-    toast(`Welcome back, ${state.user.username.split('_')[0]}!`, 'good');
+    toast(`Welcome back, ${state.user.displayName}!`, 'good');
     const last = Number(localStorage.getItem('tgt_last_seen')) || 0;
     if (last && data.events?.length) data.events.slice(0, 4).forEach((e, i) => setTimeout(() => toast(`While you were away: ${e.message}`), 1200 + i * 900));
   }
@@ -185,8 +201,10 @@ function updatePet(p, rerenderRoster = true) {
 // ---------------- HUD / nav ----------------
 function renderHud() {
   const u = state.user;
-  $('#keeper-name').textContent = u.username;
-  $('#profile-initial').textContent = u.username[0].toUpperCase();
+  $('#keeper-name').textContent = u.displayName || u.username;
+  const pi = $('#profile-initial');
+  if (u.photoUrl) pi.innerHTML = `<img src="${esc(u.photoUrl)}" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block" />`;
+  else pi.textContent = (u.displayName || u.username)[0].toUpperCase();
   $('#keeper-level').textContent = 1 + Math.floor(u.keeperXp / 100);
   const cc = $('#coin-count');
   if (cc.textContent !== String(u.coins)) { cc.textContent = u.coins; const c = $('.chip.coins'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
@@ -196,7 +214,7 @@ function renderHud() {
 $('#btn-sound').onclick = () => { setSound(!soundEnabled()); renderHud(); };
 $('#profile-btn').onclick = (e) => { e.stopPropagation(); $('#profile-menu').classList.toggle('hidden'); };
 document.addEventListener('click', () => $('#profile-menu').classList.add('hidden'));
-$('#btn-logout').onclick = async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); location.reload(); };
+$('#btn-logout').onclick = async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); await firebaseSignOut(); location.reload(); };
 $('#btn-replay-tour').onclick = () => { closeChat(); closePanel(); startTour(); };
 $('#btn-help').onclick = openHelp;
 $$('.nav-tab').forEach((b) => b.addEventListener('click', () => {

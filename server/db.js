@@ -83,3 +83,11 @@ CREATE INDEX IF NOT EXISTS idx_events_pet ON events(pet_id, at);
 // Migrations for columns added after the first release.
 const petCols = db.prepare('PRAGMA table_info(pets)').all().map((c) => c.name);
 if (!petCols.includes('eye')) db.exec("ALTER TABLE pets ADD COLUMN eye TEXT NOT NULL DEFAULT ''");
+const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+if (!userCols.includes('google_uid')) {
+  db.exec("ALTER TABLE users ADD COLUMN google_uid TEXT");
+  db.exec("ALTER TABLE users ADD COLUMN display_name TEXT");
+  db.exec("ALTER TABLE users ADD COLUMN email TEXT");
+  db.exec("ALTER TABLE users ADD COLUMN photo_url TEXT");
+}
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_google_uid ON users(google_uid)');
