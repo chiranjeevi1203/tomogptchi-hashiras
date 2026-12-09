@@ -76,7 +76,7 @@ export async function google(req, res) {
   if (!idToken) return res.status(400).json({ error: 'Missing Google sign-in token' });
   let decoded;
   try { decoded = await getAuth(firebase).verifyIdToken(idToken); }
-  catch { return res.status(401).json({ error: 'Google sign-in could not be verified. Please try again.' }); }
+  catch (err) { console.error('[auth/google] token rejected:', err.code || '', err.message); return res.status(401).json({ error: 'Google sign-in could not be verified. Please try again.' }); }
   if (decoded.firebase?.sign_in_provider !== 'google.com') return res.status(401).json({ error: 'Please sign in with Google' });
   const name = String(decoded.name || decoded.email?.split('@')[0] || 'Keeper').slice(0, 40);
   let user = db.prepare('SELECT * FROM users WHERE google_uid = ?').get(decoded.uid);
