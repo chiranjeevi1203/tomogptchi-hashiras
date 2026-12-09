@@ -6,10 +6,15 @@ const MODEL = process.env.ANTHROPIC_MODEL || 'claude-opus-5-5';
 let client = null;
 let aiDisabledReason = null;
 
-try {
-  client = new Anthropic(); // reads ANTHROPIC_API_KEY (or an `ant auth login` profile) from the server env
-} catch (e) {
-  aiDisabledReason = e.message;
+// On Firebase the key is a Secret Manager secret; "not-set" is the placeholder used until a real key is added.
+if (/^(not-set|placeholder|none)?$/i.test(process.env.ANTHROPIC_API_KEY ?? 'x')) {
+  aiDisabledReason = 'no-key';
+} else {
+  try {
+    client = new Anthropic(); // reads ANTHROPIC_API_KEY (or an `ant auth login` profile) from the server env
+  } catch (e) {
+    aiDisabledReason = e.message;
+  }
 }
 
 export function aiStatus() {
