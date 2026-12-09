@@ -1,135 +1,158 @@
 # TomoGPTchi Sky Ark
 
-A full-stack AI companion-pet website. Every keeper gets a **flying zoo airship**: a walled, railed sky ark with spinning propellers, a Keeper Lodge at the bow and a fully furnished den for each pet. Adopt a **Buffalo, Zebra, Pegasus, Unicorn or Phoenix**, give it a job (work buddy, daily planner, study coach, wellness pal, goals coach, or your own), keep it fed, charged, clean and happy, and chat with it in a full chat app. Pets keep living while you're away: they get hungry, tired and lonely in real time.
+**An AI companion pet that lives on your own flying zoo.** Adopt a Buffalo, Zebra, Pegasus, Unicorn or Phoenix, give it a job (work buddy, daily planner, study coach, wellness pal, goals coach or your own), keep it fed, charged, clean and happy, and chat with it. Pets keep living while you're away: they get hungry, tired and lonely in real time. Keepers compete on a live leaderboard.
 
-Built for PS3 *TomoGPTchi, a Full-Stack AI Robot Pet*.
-
-**Live:** https://tomogptchi-hashiras.web.app
-
-## How the live site runs (free Firebase Spark plan)
-
-- **Firebase Hosting** serves the website.
-- **Firebase Auth**: Google sign-in, plus anonymous "demo keepers" (enable *Anonymous* under Authentication → Sign-in method).
-- **Cloud Firestore** stores every keeper's Sky Ark. The game rules (stat decay, care actions, coins, missions, adoption) run in the browser (`public/js/backend.js`).
-- **`firestore.rules`** let each keeper read and write only their own `users/{uid}` tree, and validate stats and names. The public leaderboard (`board/`) holds no notes or chats.
-- **Decay while logged out** is computed from each pet's last timestamp whenever the Ark is opened, so hours away are fully applied, with "while you were away" events.
-- **AI chat brain: Gemini through Firebase AI Logic** (free on Spark, no API key in the page or the repo; the key stays in Google's AI Logic proxy). `public/js/backend.js` tries `gemini-4-hydrogen`, then `gemini-3.8-flash`, then `gemini-3.5-flash-lite`, and falls back to built-in offline replies if AI Logic is off or the free quota runs out. The system prompt carries the species voice, job, keeper notes, live stats, personality traits and the pet's track record. Turn it on once: Firebase console → **Build → AI Logic → Get started → Gemini Developer API**.
-- **Claude (optional, paid)**: the Claude API has no free tier, and its key must stay on a server. The Express/Cloud Functions version in `server/` (`server/ai.js`, `claude-opus-5-5`) is ready for the Blaze plan or any Node host; switching is one file, `public/js/api.js`.
-
-### Sky Arena leaderboards
-
-Every pet keeps lifetime counters in Firestore (`care_total`, `chats_total`, `streak`, `best_streak`, `last_day`), copied with its stats to the public `board/{petId}` entry.
-
-**⚡ Power = XP + 3 × happiness right now + 20 × streak days.** Stats keep decaying on the board too, so a neglected pet slides down even while its keeper is away.
-
-- **🌍 Global**: keepers compete, one row per keeper, ranked by their best pet, with pet count, average happiness, tasks helped and best streak.
-- **🐾 Top Pets**: every pet ranked by power, with a filter per job (Work Buddy, Study Coach and so on).
-- **🏠 My Pets**: your own pets ranked by power, happiness, care given, tasks helped, streak or XP, each with its global rank and its rank within its job.
-- A "you" bar shows your place and how much power you need to pass the next keeper, plus a tip on what to do.
-
-Deploy: `firebase deploy --only hosting,firestore:rules`
-
-## What you see
-
-- **Landing website**: a live 3D hero of the Sky Ark, "Meet the herd" cards, an "Inside every den" tour, how it works, and the public leaderboard.
-- **Sign in**: a "Continue with Google" button. Google OAuth is not wired up yet; for now it creates a demo keeper account (`POST /api/auth/guest`).
-- **Guided first visit**: the camera flies around the ship (lodge, boardwalk, dens, propellers) with captions, then opens the adoption studio.
-- **Adoption studio**: pick one of the five animals and its themed den appears live on the ship with a preview of the animal. Then name it, choose its job, add notes, and pick coat and eye colours. Finally, hatch it.
-- **Two cameras**: a **Top view** (drag, zoom, rotate) and a third-person **Walk** mode where you are the zookeeper (WASD or click to move, E to visit a pet). An Ark map in the corner can be clicked to jump around.
-- **Dens**, themed per species (savanna, grassland, cloud stable, enchanted glade, ember roost). Each has walls, a fence, a gate and sign, a shelter with a straw bed, a feeding trough, a pond and shower, a play yard with a tyre swing and ball, a sun pylon and species extras. The pet walks to the matching spot when you care for it.
-- **Chat app**: a sidebar of your pets, a header showing the pet's live mood, starter suggestions based on its job, Markdown replies, copy, voice input, and a side panel with stats and quick care.
-- Only occupied dens plus **two spare plots** are shown; the ship grows a deck row as you adopt more (up to 8 pets).
-- Clouds are static; only propellers, rotors and flags move.
-
-## PS requirements
-
-| Requirement | How it's done |
+| | |
 |---|---|
-| Sign-up and login, each user with their own pet(s) | Google sign-in with Firebase Auth: the browser gets a Firebase ID token, `server/auth.js` verifies it with Firebase Admin and starts an httpOnly session. A demo keeper option is kept for visitors without Google |
-| 3+ stats that change with real time, even while logged out | Belly, Energy, Mood, Shine. `server/game.js` `advance()` integrates decay from `last_tick` to now; every read catches up and a server scheduler advances all pets every 5 minutes |
-| 3+ care actions | Feed, Charge, Play, Bathe, Nap/Wake, Pat (with cooldowns, XP and coins) |
-| State saved in a database | Cloud Firestore (see the data layout in `server/store.js`); only the server can access it |
-| Pet visibly reacts to its state | Detailed eyes with lids, brows, pupils and tears change per mood (happy, love, hungry, tired, sleepy, sad, dirty); emote bubbles; slower when tired; sleeps in its shelter; alert badges on the roster and map |
-| Real backend; AI only through the backend; no keys in the browser or repo | Express API; the Anthropic SDK is called only in `server/ai.js`; the key lives in `.env` (git-ignored) |
-| **Bonus** chat personality reflects recent care | Traits computed from the last 48h of care feed the system prompt, with the species voice, job and the keeper's notes |
-| **Bonus** public leaderboard | Sky Arena: global keeper board (best pet each), top pets by job, and a personal board, all from Firestore `board/` |
-| **Bonus** device sensors | Shake to play; mic in chat, saying "wake up" wakes a sleeping pet |
-| **Bonus** growth stages | Sprout → Junior → Adult → Legend: size and accessories (bow, saddle blanket, crown) with an evolution celebration |
+| **Live site** | https://tomogptchi-hashiras.web.app |
+| **Code** | https://github.com/chiranjeevi1203/tomogptchi-hashiras |
+| **Problem statement** | PS3: *TomoGPTchi, a Full-Stack AI Robot Pet* |
+| **Demo login** | No shared account needed: click **Sign in with Google** and use any Google account. Each account gets its own empty Sky Ark, and the first pet is free. |
 
-Extras: daily keeper missions with coins, coins to adopt more pets (the first is free), keeper level, a "while you were away" digest, a per-pet den diary and sound effects.
+---
+
+## Problem statement (PS3)
+
+Build a full-stack virtual pet with an AI personality:
+
+- Sign-up and login, each user with their own pet(s).
+- At least 3 stats that change over real time, **even while the user is logged out**.
+- At least 3 care actions.
+- State saved in a database.
+- The pet visibly reacts to its state.
+- A real backend; AI only through the backend, with **no API keys in the browser or the repo**.
+- Bonus: chat personality that reflects recent care, a public leaderboard, device sensors, growth stages.
+
+### How we meet it
+
+| Requirement | How TomoGPTchi does it |
+|---|---|
+| Login, own pets | Google sign-in (Firebase Authentication). Every keeper has a private `users/{uid}` tree in Firestore, with up to 8 pets |
+| 3+ stats decaying in real time, even logged out | **Belly, Energy, Mood, Shine.** Each pet stores its last update time; on every visit the decay for the whole time away is replayed in 15-minute steps, with "while you were away" events (hungry, tired, sad, dirty, lonely) |
+| 3+ care actions | **Feed, Charge, Play, Bathe, Nap/Wake, Pat**, with cooldowns, XP and coins. The pet walks to the matching spot in its den |
+| Saved in a database | **Cloud Firestore**: keepers, pets, care log, chat history, diary events, daily missions and the leaderboard |
+| Pet reacts to its state | Eyes, brows and tears change per mood (happy, love, hungry, tired, sleepy, sad, dirty); emote bubbles; slower when tired; sleeps in its shelter; alert badges on the roster and map |
+| Real backend, keys never in the browser or repo | Firebase is the backend: Auth, Firestore with **security rules** that validate every write and keep each keeper's data private, and **Firebase AI Logic**, a Google-hosted proxy that holds the Gemini key server-side. The repo and the page contain no AI keys |
+| **Bonus:** personality reflects care | Traits (Bouncy, Foodie, Chatty, Grumpy, Clingy…) from the last 48 h of care, plus live stats, species voice, job, keeper notes and track record, all go into every AI reply |
+| **Bonus:** public leaderboard | **Sky Arena**: a global board of keepers ranked by their best pet, top pets filterable by job, and a personal board |
+| **Bonus:** device sensors | Shake your phone to play; voice input in chat ("wake up" wakes a sleeping pet) |
+| **Bonus:** growth stages | Sprout → Junior → Adult → Legend, with size, accessories and an evolution celebration |
+
+---
+
+## How to use it
+
+1. Open **https://tomogptchi-hashiras.web.app** and click **Sign in with Google**.
+2. A short **guided tour** flies around your airship, then the **adoption studio** opens.
+3. **Adopt**: pick an animal (its themed den appears live on the ship), name it, choose its job, add notes, pick colours, and hatch it.
+4. **Care** for it in its den (Care tab): Feed, Charge, Play, Bathe, Nap, Pat. Keep the four bars green. They drop even while you are offline.
+5. **Chat** (💬 Chat, or "Chat with …" on the pet panel): ask it to plan your day, explain a topic, write an email, or just talk. Replies come from Gemini and match the pet's job, mood and how well you've cared for it.
+6. **Missions** (⭐): finish daily tasks for coins; coins adopt more pets (up to 8).
+7. **Leaderboard** (🏆 Sky Arena): see where your best pet ranks globally, the top pets for each job, and your own pets ranked by power, happiness, care, tasks helped, streak or XP.
+8. Explore: **Top view** (drag, zoom, rotate), **Walk** mode (WASD or click to move, E to visit a pet), and the **Ark map** in the corner.
+
+**⚡ Power score** = XP + 3 × happiness right now + 20 × streak days. A pet ranks high only if it's looked after today *and* has been worked with over time. Neglected pets slide down the board even while their keeper is away.
+
+---
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | HTML, CSS, vanilla JavaScript (ES modules), no framework |
+| 3D world | **Three.js** (voxel animals, airship, dens, cameras, walk mode), all models built in code |
+| Hosting | **Firebase Hosting** |
+| Authentication | **Firebase Authentication** (Google sign-in) |
+| Database | **Cloud Firestore** with **security rules** (`firestore.rules`) |
+| AI | **Gemini via Firebase AI Logic** (`gemini-4-hydrogen`, falling back to `gemini-3.8-flash` and `gemini-3.5-flash-lite`, then offline replies) |
+| Optional server | Node.js 22, Express 5, Firebase Admin, Cloud Functions, Anthropic SDK (Claude `claude-opus-5-5`). Ready in `server/` for the Blaze plan |
+| Browser APIs | Web Speech (voice input), DeviceMotion (shake to play), Web Audio (sound effects) |
+
+### Architecture
+
+```
+Browser (public/)
+  main.js / arena.js / world.js      UI, Sky Arena, 3D world
+  backend.js                         game rules, Firestore data layer, AI chat
+        │
+        ├── Firebase Auth             Google sign-in
+        ├── Cloud Firestore           users/{uid} (private) · board/{petId} (public leaderboard)
+        │     └── firestore.rules     owner-only access, validated stats, names and counters
+        └── Firebase AI Logic         Google-hosted proxy → Gemini (key never reaches the browser)
+```
+
+The site runs on Firebase's free **Spark** plan. The same game also exists as an Express API (`server/`), which can run as Cloud Functions on the Blaze plan to use Claude instead of Gemini. Switching is one file, `public/js/api.js`.
+
+### Firestore data
+
+```
+users/{uid}                          keeper profile, coins, keeper XP
+users/{uid}/missions/{date}          daily mission progress
+users/{uid}/pets/{petId}             stats, XP, job, notes, care/chat counters, streak
+users/{uid}/pets/{petId}/care        care log
+users/{uid}/pets/{petId}/chats       chat history (with the model that answered)
+users/{uid}/pets/{petId}/events      den diary
+board/{petId}                        public leaderboard entry (stats + performance, no notes or chats)
+```
+
+---
+
+## Features at a glance
+
+- **Landing site**: live 3D hero, "Meet the herd", "Inside every den", how it works, live leaderboard.
+- **Five original animals**, each with a default job, food, voice and a themed den (savanna, grassland, cloud stable, enchanted glade, ember roost). Each den has a shelter, trough, pond and shower, play yard, sun pylon and species extras.
+- **Chat app**: pet list, live mood in the header, job-based starter prompts, Markdown replies, copy, voice input, side panel with stats and quick care, AI status badge.
+- **Sky Arena leaderboards**: podium, medals, score bars, job filters, personal rankings, and a "you" bar showing how much power you need to pass the next keeper.
+- **Daily missions, coins, keeper level, "while you were away" digest, den diary, sound effects.**
+- **Adaptive graphics**: quality steps down automatically on slower laptops, and the 3D scene pauses behind popups.
 
 ## Original design
 
 The five animals are generic real or mythical creature types, modelled from voxels in code. There are no external art assets, and no copied characters, names or branding. The airship, dens, UI and logo are our own designs.
 
-## Run it
+---
 
-Requires Node.js 22.13 or newer.
+## Run and deploy it yourself
+
+Requires Node.js 22.13+ and the Firebase CLI.
 
 ```bash
 npm install
-cp .env.example .env      # add ANTHROPIC_API_KEY to enable the AI brain
-npm start                 # http://localhost:3000
+npm run copy-vendor            # copies the Three.js browser build into public/vendor/
+firebase deploy --only hosting,firestore:rules
 ```
 
-Firebase setup (once):
-1. Authentication → Sign-in method → enable **Google**; add your site's domain under Authorized domains.
-2. Create a **Firestore** database (production mode). The rules in `firestore.rules` block all browser access; the server uses the Admin SDK.
-3. Project settings → Service accounts → Generate new private key, saved as `secrets/firebase-admin.json` (git-ignored). On a host without files, set `FIREBASE_SERVICE_ACCOUNT_JSON` to the JSON instead.
+Firebase console setup (once):
 
-To copy an old local SQLite database into Firestore: `node scripts/migrate-sqlite-to-firestore.js data/tomogptchi.db`.
+1. **Authentication** → Sign-in method → enable **Google** (and **Anonymous**, for the optional guest login). Add your domain under Authorized domains.
+2. **Firestore** → create a database (production mode). Deploying publishes the rules in `firestore.rules`.
+3. **AI Logic** → Get started → **Gemini Developer API**. No key goes in the code.
+4. Put your project's web config in `public/js/firebase.js`. It is public by design; access is controlled by the rules.
 
-## Deploy to Firebase
+To test locally, serve the `public/` folder with any static server (for example `npx serve public`) and open it on `localhost`.
 
-The website is served by **Firebase Hosting**. The API runs as a **Cloud Function** (`api`, region `asia-south1`); Hosting rewrites `/api/**` to it. A scheduled function (`tick`) advances every pet every 5 minutes. Cloud Functions need the Blaze plan.
+### Optional: Claude through the Express server
 
 ```bash
-firebase login
-firebase functions:secrets:set ANTHROPIC_API_KEY   # the Claude key lives in Secret Manager, never in the repo or browser
-firebase deploy --only hosting,functions,firestore:rules
+cp .env.example .env           # add ANTHROPIC_API_KEY (never commit .env)
+npm start                      # http://localhost:3000
 ```
 
-`firebase.json` and `.firebaserc` are already set up, so `firebase init` isn't needed. Before deploying, Hosting copies the Three.js browser build into `public/vendor/` (`scripts/copy-vendor.js`). On Firebase, the function uses the project's own credentials, so no key file is uploaded. `secrets/`, `.env` and local data are excluded from the deploy.
-
-To try the Firebase setup locally: `firebase emulators:start --only hosting,functions`.
-
-
-Without a key the site still works; pets answer with simple offline replies. For a fast demo set `TIME_SCALE=60` in `.env`.
+On Firebase (Blaze plan), store the key as a secret (`firebase functions:secrets:set ANTHROPIC_API_KEY`) and deploy `functions`. Without a key, pets answer with simple offline replies.
 
 ## Project layout
 
 ```
-server/
-  app.js     Express app: API routes (+ static files locally)
-  index.js   local server (npm start) and decay timer
-  functions.js  Cloud Functions entry: api + scheduled tick
-  auth.js    Google sign-in (Firebase ID tokens), demo keepers, sessions
-  game.js    species, jobs, stat decay, actions, stages, personality, missions, scheduler
-  ai.js      pet chat through the Anthropic API (server-side only)
-  firebase.js  Firebase Admin app (Auth + Firestore)
-  store.js   Firestore data layer
-scripts/
-  migrate-sqlite-to-firestore.js  one-time copy of old local data
 public/
   index.html, css/style.css
-  js/world.js      Three.js sky ark: hull, engines, dens, pets, visitors, cameras, tour, walk mode
-  js/creatures.js  voxel animals with detailed eyes, stage accessories, people, portraits
-  js/main.js       website + app UI: landing, sign-in, tour, adoption, pet panel, chat app, missions
-  js/backend.js    game rules + Firestore data layer + Gemini chat (runs in the browser on Spark)
+  js/main.js       website and app UI: landing, sign-in, tour, adoption, pet panel, chat, missions
   js/arena.js      Sky Arena leaderboards (global, top pets by job, my pets)
+  js/backend.js    game rules, Firestore data layer, Gemini chat
+  js/firebase.js   Firebase app, Auth and Firestore loader (public web config)
+  js/world.js      Three.js sky ark: hull, engines, dens, pets, cameras, tour, walk mode
+  js/creatures.js  voxel animals with expressive eyes, stage accessories, people, portraits
+  js/sound.js      sound effects
+firestore.rules    security rules
+server/            optional Express / Cloud Functions version (Claude AI, scheduled decay)
+scripts/           Three.js vendor copy, one-time SQLite → Firestore migration
 ```
-
-## API
-
-| Method | Path | |
-|---|---|---|
-| POST | `/api/auth/guest`, `/api/auth/signup`, `/api/auth/login`, `/api/auth/logout` | accounts |
-| GET | `/api/meta` | species, jobs, stages, AI status |
-| GET | `/api/me?since=` | keeper, pets (decayed to now), away events, missions |
-| POST | `/api/pets/hatch` | `{ species, name, role, roleNotes, color, eye, slot }` |
-| PATCH / DELETE | `/api/pets/:id` | customize / release |
-| POST | `/api/pets/:id/action` | `{ action: feed \| charge \| play \| clean \| nap \| pat }` |
-| GET / POST | `/api/pets/:id/chat` | history / send `{ text }` |
-| GET | `/api/pets/:id/events` | den diary |
-| GET / POST | `/api/missions`, `/api/missions/:key/claim` | daily missions |
-| GET | `/api/leaderboard` | public |
