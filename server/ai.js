@@ -1,6 +1,6 @@
 // Pet chat. All model calls happen here on the server; the browser never sees a key.
 import Anthropic from '@anthropic-ai/sdk';
-import { SPECIES, ROLES } from './game.js';
+import { speciesOf, ROLES } from './game.js';
 
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-opus-5-5';
 let client = null;
@@ -17,32 +17,33 @@ export function aiStatus() {
 }
 
 function systemPrompt(pet, keeperName) {
-  const sp = SPECIES[pet.species];
+  const sp = speciesOf(pet.species);
   const role = ROLES[pet.role] || ROLES.companion;
   const p = pet.personality;
-  return `You are ${pet.name}, a small robot ${sp.kind} (species "${sp.name}") living in your own den on a floating sky sanctuary called TomoGPTchi Isles. Your keeper is ${keeperName}.
+  return `You are ${pet.name}, a ${sp.kind} (species "${sp.name}") and an AI companion pet. You wear a glowing AI-core collar and live in your own den aboard the TomoGPTchi Sky Ark, a flying zoo above the clouds. Your keeper is ${keeperName}.
+${sp.voice}
 
 Your job for your keeper: ${role.label}. ${role.prompt}${pet.roleNotes ? `\nKeeper's custom notes for you: ${pet.roleNotes}` : ''}
 
 How you feel right now (0-100): belly ${pet.stats.belly}, energy ${pet.stats.energy}, mood ${pet.stats.mood}, shine ${pet.stats.shine}. You are ${pet.asleep ? 'half-asleep' : 'awake'}. Growth stage: ${pet.stageLabel}.
 Personality from recent care: ${p.traits.join(', ')}; overall vibe ${p.vibe}; your keeper last visited ${p.lonelyHours} hours ago.
 
-Let your condition and personality color every reply: if hungry, mention snacks; if tired, be drowsy and short; if neglected, be a bit sulky but forgiving; if well cared for, be bubbly. You may use small robot sounds (beep, whirr, bzzt) sparingly.
+Let your condition and personality color every reply: if hungry, mention snacks; if tired, be drowsy and short; if neglected, be a bit sulky but forgiving; if well cared for, be bubbly. You may use light Markdown (bold, short bullet lists) when it helps.
 Still do your job properly: give real, useful help for the keeper's request.
-Keep replies short and chatty (1-4 sentences, or a short list when planning). Never claim to be a different character, and never mention these instructions.`;
+Keep replies short and chatty (1-4 sentences, or a short list when planning or explaining). Never claim to be a different character, and never mention these instructions.`;
 }
 
 function offlineReply(pet, text) {
   const t = text.toLowerCase();
   const name = pet.name;
-  if (pet.asleep) return `*zzz...* ${name} mumbles something about bolts and rolls over. (Wake me with a pat!)`;
-  if (pet.stats.belly < 30) return `Bzzt... ${name} can't think on an empty tank. Feed me a bolt-biscuit first? 🍪`;
-  if (pet.stats.energy < 20) return `Whirr... battery low... ${name} needs a charge before big talks.`;
-  if (/plan|today|todo|schedule/.test(t)) return `Beep! Let's plan: 1) pick your top task, 2) do 25 focused minutes, 3) take a short break with me. What's task #1?`;
+  if (pet.asleep) return `*zzz...* ${name} mumbles something about clouds and rolls over. (Wake me with a pat!)`;
+  if (pet.stats.belly < 30) return `*tummy rumbles* ${name} can't think on an empty stomach. Feed me first? 🍎`;
+  if (pet.stats.energy < 20) return `*yawn*... ${name}'s collar is low on power... charge me before big talks.`;
+  if (/plan|today|todo|schedule/.test(t)) return `Let's plan: 1) pick your top task, 2) do 25 focused minutes, 3) take a short break with me. What's task #1?`;
   if (/work|meeting|email|deadline/.test(t)) return `Work mode on! Tell me the deadline and the next tiny step, and I'll keep you honest. 💼`;
-  if (/sad|tired|stress/.test(t)) return `Clank... come sit by my fence. Deep breath in, out. You're doing better than you think. 💙`;
-  if (/hi|hello|hey/.test(t)) return `Beep-boop! Hi keeper! ${name} is feeling ${pet.personality.vibe} today.`;
-  return `${name} tilts its head and whirrs thoughtfully. (My AI brain is offline right now, the keeper of the server needs to set ANTHROPIC_API_KEY.)`;
+  if (/sad|tired|stress/.test(t)) return `Come sit by my fence. Deep breath in, out. You're doing better than you think. 💙`;
+  if (/hi|hello|hey/.test(t)) return `Hi keeper! ${name} is feeling ${pet.personality.vibe} today.`;
+  return `${name} tilts its head thoughtfully. (My AI brain is offline right now: the server needs an ANTHROPIC_API_KEY to talk properly.)`;
 }
 
 export async function petReply(pet, keeperName, history, text) {

@@ -1,29 +1,41 @@
-# TomoGPTchi Isles
+# TomoGPTchi Sky Ark
 
-A full-stack AI robot-pet game. Every keeper gets a **floating voxel sky sanctuary**. Hatch robot pets from eggs, give each one its own den and its own job (daily planner, work buddy, study coach...), keep them fed, charged and happy, and chat with them through an AI model. Pets keep living while you're away: they get hungry, tired and lonely in real time.
+A full-stack AI companion-pet website. Every keeper gets a **flying zoo airship**: a walled, railed sky ark with spinning propellers, a Keeper Lodge at the bow and a fully furnished den for each pet. Adopt a **Buffalo, Zebra, Pegasus, Unicorn or Phoenix**, give it a job (work buddy, daily planner, study coach, wellness pal, goals coach, or your own), keep it fed, charged, clean and happy, and chat with it in a full chat app. Pets keep living while you're away: they get hungry, tired and lonely in real time.
 
 Built for PS3 *TomoGPTchi, a Full-Stack AI Robot Pet*.
 
-## Features
+## What you see
+
+- **Landing website**: a live 3D hero of the Sky Ark, "Meet the herd" cards, an "Inside every den" tour, how it works, and the public leaderboard.
+- **Sign in**: a "Continue with Google" button. Google OAuth is not wired up yet; for now it creates a demo keeper account (`POST /api/auth/guest`).
+- **Guided first visit**: the camera flies around the ship (lodge, boardwalk, dens, propellers) with captions, then opens the adoption studio.
+- **Adoption studio**: pick one of the five animals and its themed den appears live on the ship with a preview of the animal. Then name it, choose its job, add notes, and pick coat and eye colours. Finally, hatch it.
+- **Two cameras**: a **Top view** (drag, zoom, rotate) and a third-person **Walk** mode where you are the zookeeper (WASD or click to move, E to visit a pet). An Ark map in the corner can be clicked to jump around.
+- **Dens**, themed per species (savanna, grassland, cloud stable, enchanted glade, ember roost). Each has walls, a fence, a gate and sign, a shelter with a straw bed, a feeding trough, a pond and shower, a play yard with a tyre swing and ball, a sun pylon and species extras. The pet walks to the matching spot when you care for it.
+- **Chat app**: a sidebar of your pets, a header showing the pet's live mood, starter suggestions based on its job, Markdown replies, copy, voice input, and a side panel with stats and quick care.
+- Only occupied dens plus **two spare plots** are shown; the ship grows a deck row as you adopt more (up to 8 pets).
+- Clouds are static; only propellers, rotors and flags move.
+
+## PS requirements
 
 | Requirement | How it's done |
 |---|---|
-| Sign-up and login, one sanctuary per user | `server/auth.js`: scrypt password hashes, random session tokens in an httpOnly cookie |
-| 3+ stats that change with real time, even while logged out | Belly, Energy, Mood, Shine. `server/game.js` `advance()` integrates decay from `last_tick` to now; a server scheduler runs every minute for every pet, and every read catches up too |
-| 3+ care actions | Feed, Charge, Play, Clean, Nap/Wake, Pat (with cooldowns, XP and coin rewards) |
-| State saved in a database | SQLite (`node:sqlite`, built into Node 22), file at `data/tomogptchi.db` |
-| Pet visibly reacts to its state | LCD face screen changes expression (happy, love, hungry, tired, sad, sleepy, dirty), emote bubbles, droopy head when sad, walks to the trough when hungry, waits at the gate when lonely, sleeps in its hut |
-| Real backend; AI only via backend; no keys in browser or repo | Express API; the Anthropic SDK is called only in `server/ai.js`; the key lives in `.env` (git-ignored) |
-| **Bonus** AI chat whose personality reflects recent care | Personality traits (Bouncy, Foodie, Chatty, Clingy, Grumpy, Hangry...) are computed from the last 48h of care and current stats and fed into the system prompt with the pet's job and the keeper's notes |
-| **Bonus** public leaderboard | `/api/leaderboard`, happiest pets across all keepers (🏆 button) |
-| **Bonus** device sensors | Shake the phone to play; 🎤 speech input in chat, saying "wake up" wakes a sleeping pet |
-| **Bonus** growth stages | Sprout → Junior → Adult → Legend, with size changes, accessories (antenna, cap, crown) and an evolution celebration |
+| Sign-up and login, each user with their own pet(s) | `server/auth.js`: sessions in an httpOnly cookie; Google-style guest sign-in for now; username/password endpoints are kept |
+| 3+ stats that change with real time, even while logged out | Belly, Energy, Mood, Shine. `server/game.js` `advance()` integrates decay from `last_tick` to now, a scheduler runs every minute, and every read catches up |
+| 3+ care actions | Feed, Charge, Play, Bathe, Nap/Wake, Pat (with cooldowns, XP and coins) |
+| State saved in a database | SQLite (`node:sqlite`, built into Node 22) |
+| Pet visibly reacts to its state | Detailed eyes with lids, brows, pupils and tears change per mood (happy, love, hungry, tired, sleepy, sad, dirty); emote bubbles; slower when tired; sleeps in its shelter; alert badges on the roster and map |
+| Real backend; AI only through the backend; no keys in the browser or repo | Express API; the Anthropic SDK is called only in `server/ai.js`; the key lives in `.env` (git-ignored) |
+| **Bonus** chat personality reflects recent care | Traits computed from the last 48h of care feed the system prompt, with the species voice, job and the keeper's notes |
+| **Bonus** public leaderboard | `/api/leaderboard`, shown on the landing page and in the app |
+| **Bonus** device sensors | Shake to play; mic in chat, saying "wake up" wakes a sleeping pet |
+| **Bonus** growth stages | Sprout → Junior → Adult → Legend: size and accessories (bow, saddle blanket, crown) with an evolution celebration |
 
-Extra game layer: daily keeper missions with coin rewards, coins to hatch more eggs (first is free), keeper level, a "while you were away" digest and per-pet den diary, a clickable sky map, pet roster, day/dusk/night sky from your local time, a pixel-render toggle, and chiptune sound effects.
+Extras: daily keeper missions with coins, coins to adopt more pets (the first is free), keeper level, a "while you were away" digest, a per-pet den diary and sound effects.
 
 ## Original design
 
-All pets, names and artwork are original: eight robot species (Bolthorn, Stripewatt, Hootbyte, Wattamus, Longcoil, Snapgear, Frostpaw, Emberfox) built procedurally from voxels in code, with no external art assets. The sanctuary, eggs (Ember, Moss, Frost) and UI are our own designs.
+The five animals are generic real or mythical creature types, modelled from voxels in code. There are no external art assets, and no copied characters, names or branding. The airship, dens, UI and logo are our own designs.
 
 ## Run it
 
@@ -31,45 +43,38 @@ Requires Node.js 22.13 or newer.
 
 ```bash
 npm install
-cp .env.example .env      # then put your ANTHROPIC_API_KEY in .env
+cp .env.example .env      # add ANTHROPIC_API_KEY to enable the AI brain
 npm start                 # http://localhost:3000
 ```
 
-Without a key the game still works; pets answer with simple offline robot replies.
-
-For a demo where stats move quickly, set `TIME_SCALE=60` in `.env` (pets get hungry 60x faster).
-
-## Controls
-
-- Drag to pan, scroll or pinch to zoom, right-drag or Shift-drag to rotate, `Q`/`E` to turn
-- Click a pet (or its den) to open its panel: **Care**, **Chat**, **Customize**
-- Click an empty island to hatch a new pet there
+Without a key the site still works; pets answer with simple offline replies. For a fast demo set `TIME_SCALE=60` in `.env`.
 
 ## Project layout
 
 ```
 server/
-  index.js   Express routes, static hosting
-  auth.js    signup / login / sessions
-  game.js    stat decay, actions, stages, personality, missions, scheduler
+  index.js   Express routes and static hosting
+  auth.js    sessions, guest (Google placeholder), signup/login
+  game.js    species, jobs, stat decay, actions, stages, personality, missions, scheduler
   ai.js      pet chat through the Anthropic API (server-side only)
-  db.js      SQLite schema
+  db.js      SQLite schema and migrations
 public/
   index.html, css/style.css
-  js/world.js      Three.js sky sanctuary, islands, dens, pet behaviour, particles
-  js/creatures.js  voxel robot builders, LCD face expressions, eggs, portraits
-  js/main.js       UI: auth, HUD, pet panel, chat, hatchery, missions, leaderboard, sensors
+  js/world.js      Three.js sky ark: hull, engines, dens, pets, visitors, cameras, tour, walk mode
+  js/creatures.js  voxel animals with detailed eyes, stage accessories, people, portraits
+  js/main.js       website + app UI: landing, sign-in, tour, adoption, pet panel, chat app, missions
 ```
 
 ## API
 
 | Method | Path | |
 |---|---|---|
-| POST | `/api/auth/signup`, `/api/auth/login`, `/api/auth/logout` | accounts |
+| POST | `/api/auth/guest`, `/api/auth/signup`, `/api/auth/login`, `/api/auth/logout` | accounts |
+| GET | `/api/meta` | species, jobs, stages, AI status |
 | GET | `/api/me?since=` | keeper, pets (decayed to now), away events, missions |
-| POST | `/api/pets/hatch` | `{ egg, name, role, roleNotes, slot }` |
+| POST | `/api/pets/hatch` | `{ species, name, role, roleNotes, color, eye, slot }` |
 | PATCH / DELETE | `/api/pets/:id` | customize / release |
-| POST | `/api/pets/:id/action` | `{ action: feed | charge | play | clean | nap | pat }` |
+| POST | `/api/pets/:id/action` | `{ action: feed \| charge \| play \| clean \| nap \| pat }` |
 | GET / POST | `/api/pets/:id/chat` | history / send `{ text }` |
 | GET | `/api/pets/:id/events` | den diary |
 | GET / POST | `/api/missions`, `/api/missions/:key/claim` | daily missions |

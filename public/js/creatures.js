@@ -1,322 +1,446 @@
-// Voxel robot pets, built from boxes. Every pet has an LCD "face screen" whose pixel-art
-// expression reflects its state (happy, hungry, tired, sad, sleeping...).
+// Detailed voxel animals: Buffalo, Zebra, Pegasus, Unicorn, Phoenix (+ zookeeper/visitor people).
+// Every animal has real cartoon eyes (sclera, coloured iris, pupil, highlight, eyelid, brow, tear)
+// so expressions read clearly: happy, love, hungry, tired, sleeping, sad, dirty.
 import * as THREE from 'three';
 
-const shared = new Map();
+const GEO = new THREE.BoxGeometry(1, 1, 1);
+const cache = new Map();
 export function mat(color, glow = 0) {
   const key = `${color}|${glow}`;
-  if (!shared.has(key)) {
-    shared.set(key, new THREE.MeshLambertMaterial({
-      color, emissive: glow ? new THREE.Color(color) : new THREE.Color(0), emissiveIntensity: glow,
-    }));
+  if (!cache.has(key)) {
+    cache.set(key, new THREE.MeshLambertMaterial({ color, emissive: glow ? new THREE.Color(color) : 0x000000, emissiveIntensity: glow }));
   }
-  return shared.get(key);
+  return cache.get(key);
 }
-const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-export function box(parent, w, h, d, material, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(boxGeo, typeof material === 'string' || typeof material === 'number' ? mat(material) : material);
-  m.scale.set(w, h, d);
-  m.position.set(x, y, z);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  parent.add(m);
-  return m;
+const asMat = (m) => (m && m.isMaterial ? m : mat(m));
+export function box(parent, w, h, d, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const mesh = new THREE.Mesh(GEO, asMat(m));
+  mesh.scale.set(w, h, d);
+  mesh.position.set(x, y, z);
+  if (rx || ry || rz) mesh.rotation.set(rx, ry, rz);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
 }
+const group = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
 
-function shade(hex, amt) {
-  const c = new THREE.Color(hex);
-  const hsl = {}; c.getHSL(hsl);
+export function shade(hex, amt) {
+  const c = new THREE.Color(hex); const hsl = {}; c.getHSL(hsl);
   c.setHSL(hsl.h, hsl.s, Math.max(0, Math.min(1, hsl.l + amt)));
   return '#' + c.getHexString();
 }
 
-// ---------------- face screen ----------------
-const FACE_COLORS = { happy: '#5ff5ff', love: '#ff7ad9', sad: '#6fa8ff', hungry: '#ffb347', tired: '#c9b6ff', sleep: '#7f8cff', dirty: '#b5e36b', angry: '#ff5d5d' };
-export function drawFace(canvas, expr, blink = false) {
-  const g = canvas.getContext('2d');
-  const W = 16, H = 12;
-  g.imageSmoothingEnabled = false;
-  g.fillStyle = '#10162b'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#1b2547'; for (let y = 0; y < H; y += 2) g.fillRect(0, y, W, 1); // scanlines
-  const c = FACE_COLORS[expr] || FACE_COLORS.happy;
-  g.fillStyle = c;
-  const px = (x, y, w = 1, h = 1) => g.fillRect(x, y, w, h);
-  const eyes = (fn) => { fn(3); fn(10); };
-  if (blink && expr !== 'sleep') { eyes((x) => px(x, 4, 3, 1)); }
-  else switch (expr) {
-    case 'love':
-      eyes((x) => { px(x, 3); px(x + 2, 3); px(x - 0, 4, 3); px(x + 1, 5); });
-      px(5, 8, 6, 1); px(6, 9, 4, 1); break;
-    case 'sad':
-      eyes((x) => { px(x, 4, 3, 2); });
-      g.fillStyle = '#9fd0ff'; px(3, 6); px(3, 7); g.fillStyle = c;
-      px(6, 9, 4, 1); px(5, 10); px(10, 10); break;
-    case 'hungry':
-      eyes((x) => { px(x, 3, 3, 3); g.fillStyle = '#10162b'; px(x + 1, 4); g.fillStyle = c; });
-      px(6, 8, 4, 1); px(6, 10, 4, 1); px(5, 9); px(10, 9); g.fillStyle = '#7fd8ff'; px(9, 11); g.fillStyle = c; break;
-    case 'tired':
-      eyes((x) => { px(x, 5, 3, 1); px(x, 4, 3, 1); g.fillStyle = '#10162b'; px(x, 4, 3, 1); g.fillStyle = c; px(x, 5, 3, 1); });
-      px(6, 9); px(7, 10); px(8, 9); px(9, 10); break;
-    case 'sleep':
-      eyes((x) => { px(x, 5); px(x + 1, 6); px(x + 2, 5); });
-      px(7, 9, 2, 1); break;
-    case 'dirty':
-      eyes((x) => px(x, 3, 3, 3));
-      px(6, 9, 4, 1); g.fillStyle = '#6b5b3e'; px(1, 1, 2, 1); px(13, 8, 2, 2); px(12, 1); g.fillStyle = c; break;
-    case 'angry':
-      eyes((x) => px(x, 4, 3, 2)); px(3, 3); px(12, 3); px(6, 9, 4, 1); break;
-    default: // happy
-      eyes((x) => { px(x, 3, 3, 3); g.fillStyle = '#ffffff'; px(x, 3); g.fillStyle = c; });
-      px(5, 8); px(10, 8); px(6, 9, 4, 1); break;
+// ---------------- eyes ----------------
+function makeEye(parent, { x, y, z, s, side, yaw, irisMat, lidMat }) {
+  const g = group(parent, x, y, z);
+  g.rotation.y = side * yaw;
+  const fwd = -side; // local x direction that points toward the snout
+  box(g, s * 1.22, s * 1.34, 0.03, '#141414', 0, 0, -0.012); // outline
+  box(g, s, s * 1.12, 0.045, '#ffffff', 0, 0, 0); // sclera
+  const iris = box(g, s * 0.62, s * 0.74, 0.03, irisMat, fwd * s * 0.1, -s * 0.06, 0.03);
+  const pupil = box(g, s * 0.34, s * 0.44, 0.03, '#0a0a0a', fwd * s * 0.13, -s * 0.08, 0.045);
+  const hl = box(g, s * 0.17, s * 0.17, 0.02, '#ffffff', fwd * s * 0.02, s * 0.14, 0.062);
+  const lid = box(g, s * 1.24, 1, 0.07, lidMat, 0, 0, 0.07);
+  const lash = box(g, s * 1.26, s * 0.08, 0.08, '#141414', 0, 0, 0.075);
+  const brow = box(g, s * 1.15, s * 0.17, 0.07, '#1c1c1c', 0, s * 0.82, 0.04);
+  const tear = box(g, s * 0.2, s * 0.32, 0.04, mat('#5ec8ff', 0.3), fwd * -s * 0.3, -s * 0.75, 0.06);
+  tear.visible = false;
+  const eye = { g, iris, pupil, hl, lid, lash, brow, tear, s, side, fwd, H: s * 1.34 };
+  setLid(eye, 0.12);
+  return eye;
+}
+function setLid(e, f) {
+  const h = Math.max(0.002, f * e.H);
+  e.lid.scale.y = h;
+  e.lid.position.y = e.H / 2 - h / 2;
+  e.lash.position.y = e.H / 2 - h;
+  e.lash.visible = f > 0.25;
+}
+const EXPR = {
+  happy: { lid: 0.12, brow: 0, browY: 0, pupil: 1, look: 0 },
+  love: { lid: 0.05, brow: 0.12, browY: 0.12, pupil: 1.3, look: 0 },
+  hungry: { lid: 0.22, brow: -0.15, browY: 0.05, pupil: 1, look: -0.12 },
+  tired: { lid: 0.58, brow: -0.1, browY: -0.05, pupil: 0.9, look: -0.05 },
+  sleep: { lid: 1, brow: 0, browY: -0.08, pupil: 1, look: 0 },
+  sad: { lid: 0.35, brow: -0.38, browY: 0.04, pupil: 1.1, look: -0.1, tear: true },
+  dirty: { lid: 0.25, brow: 0.25, browY: 0, pupil: 0.9, look: 0 },
+  angry: { lid: 0.3, brow: 0.4, browY: -0.06, pupil: 0.8, look: 0 },
+};
+// Apply an expression to a rig. `blink` closes the lids briefly; `lookX` shifts the pupils.
+export function setExpression(rig, expr, blink = false, lookX = 0) {
+  const E = EXPR[expr] || EXPR.happy;
+  for (const e of rig.eyes) {
+    setLid(e, blink ? 1 : E.lid);
+    e.brow.rotation.z = e.side * E.brow;
+    e.brow.position.y = e.s * (0.82 + E.browY);
+    e.pupil.scale.set(e.s * 0.34 * E.pupil, e.s * 0.44 * E.pupil, 0.03);
+    e.pupil.position.set(e.fwd * e.s * (0.13 + lookX), -e.s * (0.08 - E.look), 0.045);
+    e.iris.position.set(e.fwd * e.s * (0.1 + lookX * 0.8), -e.s * (0.06 - E.look * 0.8), 0.03);
+    e.tear.visible = !!E.tear && !blink;
   }
 }
 
-function faceScreen(w, h) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 16; canvas.height = 12;
-  drawFace(canvas, 'happy');
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
-  mesh.userData.canvas = canvas; mesh.userData.tex = tex; mesh.userData.expr = 'happy';
-  return mesh;
+// ---------------- shared parts ----------------
+function leg(parent, x, y, z, { upper, lower, hoof, w = 0.2, h = 0.9, hoofCol = '#2b2320', feather }) {
+  const p = group(parent, x, y, z);
+  box(p, w, h * 0.5, w * 1.15, upper, 0, -h * 0.24, 0);
+  box(p, w * 0.82, h * 0.42, w * 0.9, lower, 0, -h * 0.66, 0.01);
+  if (feather) box(p, w * 1.02, h * 0.12, w * 1.02, feather, 0, -h * 0.83, 0.01);
+  box(p, w * 1.04, h * 0.14, w * 1.18, hoof || hoofCol, 0, -h + h * 0.07, 0.03);
+  return p;
 }
-export function setExpression(face, expr, blink = false) {
-  const key = expr + (blink ? '-b' : '');
-  if (face.userData.key === key) return;
-  face.userData.key = key; face.userData.expr = expr;
-  drawFace(face.userData.canvas, expr, blink);
-  face.userData.tex.needsUpdate = true;
+function collar(parent, y, z, w, d) {
+  box(parent, w, 0.09, d, '#2a2f45', 0, y, z);
+  box(parent, 0.14, 0.14, 0.07, mat('#3cf0ff', 0.9), 0, y - 0.02, z + d / 2 + 0.02);
+  box(parent, 0.2, 0.04, 0.04, '#f2c14e', 0, y + 0.07, z + d / 2 + 0.01);
 }
 
-// ---------------- builders ----------------
-const METAL = '#8d99ae', DARK = '#2b2d42', GLOW = '#00f5d4', WHITE = '#f1f1f1';
-
-function legRig(parent, x, y, z, w, h, color, footColor = DARK) {
-  const pivot = new THREE.Group();
-  pivot.position.set(x, y, z);
-  box(pivot, w, h, w, color, 0, -h / 2, 0);
-  box(pivot, w * 1.15, h * 0.18, w * 1.25, footColor, 0, -h + h * 0.09, 0.02);
-  box(pivot, w * 1.05, w * 0.35, w * 1.05, METAL, 0, -h * 0.45, 0); // knee joint
-  parent.add(pivot);
-  return pivot;
-}
-
-function quad(P, o) {
-  const root = new THREE.Group();
-  const body = new THREE.Group(); root.add(body);
-  const by = o.legH + o.bodyH / 2;
-  box(body, o.bodyW, o.bodyH, o.bodyL, P.body, 0, by, 0);
-  box(body, o.bodyW * 0.8, o.bodyH * 0.25, o.bodyL * 0.6, P.belly, 0, by - o.bodyH * 0.45, 0); // belly plate
-  box(body, o.bodyW * 1.02, 0.08, o.bodyL * 0.9, P.trim, 0, by + o.bodyH * 0.1, 0); // seam line
-  // rivets
-  for (const sx of [-1, 1]) for (const sz of [-0.3, 0, 0.3]) box(body, 0.06, 0.06, 0.06, METAL, sx * (o.bodyW / 2 + 0.03), by + o.bodyH * 0.25, sz * o.bodyL);
-  const legs = [];
-  const lx = o.bodyW / 2 - o.legW / 2 - 0.02, lz = o.bodyL / 2 - o.legW / 2 - 0.05;
-  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) legs.push(legRig(root, sx * lx, o.legH, sz * lz, o.legW, o.legH, P.legs));
-  const head = new THREE.Group();
-  head.position.set(0, o.headY ?? by + o.bodyH * 0.35, o.headZ ?? o.bodyL / 2 + o.headL * 0.35);
-  root.add(head);
-  box(head, o.headW, o.headH, o.headL, P.body, 0, 0, 0);
-  const face = faceScreen(o.headW * 0.78, o.headH * 0.62);
-  face.position.set(0, o.faceY ?? o.headH * 0.05, o.headL / 2 + 0.011);
-  head.add(face);
-  box(head, o.headW * 0.86, o.headH * 0.72, 0.04, DARK, 0, face.position.y, o.headL / 2 - 0.005); // bezel
-  const tail = new THREE.Group();
-  tail.position.set(0, by + o.bodyH * 0.2, -o.bodyL / 2);
-  root.add(tail);
-  return { root, body, legs, head, face, tail, by };
-}
-
-const BUILDERS = {
-  bolthorn(P) { // robo-rhino
-    const r = quad(P, { bodyW: 1.1, bodyH: 0.8, bodyL: 1.45, legH: 0.38, legW: 0.3, headW: 0.8, headH: 0.65, headL: 0.6, headY: 0.85 });
-    box(r.head, 0.18, 0.38, 0.18, mat('#ffd60a', 0.5), 0, 0.38, 0.22).rotation.x = 0.3; // lightning horn
-    box(r.head, 0.12, 0.2, 0.12, mat('#ffd60a', 0.5), 0, 0.42, -0.05);
-    for (const s of [-1, 1]) box(r.head, 0.12, 0.22, 0.1, P.trim, s * 0.42, 0.32, -0.1); // ears
-    box(r.body, 0.9, 0.18, 1.0, P.trim, 0, r.by + 0.48, -0.05); // armor plate
-    box(r.tail, 0.08, 0.08, 0.3, METAL, 0, 0, -0.15);
-    return r;
-  },
-  stripewatt(P) { // robo-zebra
-    const r = quad(P, { bodyW: 0.72, bodyH: 0.62, bodyL: 1.3, legH: 0.7, legW: 0.18, headW: 0.48, headH: 0.5, headL: 0.66, headY: 1.55, headZ: 0.78 });
-    box(r.body, 0.3, 0.5, 0.3, P.body, 0, 1.25, 0.6).rotation.x = -0.5; // neck
-    for (let i = 0; i < 5; i++) box(r.body, 0.1, 0.14, 0.12, mat(GLOW, 0.8), 0, 1.25 + i * 0.1, 0.45 + i * 0.07); // mane
-    for (let i = -2; i <= 2; i++) for (const s of [-1, 1]) box(r.body, 0.02, 0.5, 0.08, mat(GLOW, 0.8), s * 0.37, 1.0, i * 0.22); // neon stripes
-    for (const s of [-1, 1]) box(r.head, 0.08, 0.26, 0.08, P.trim, s * 0.16, 0.35, -0.2);
-    box(r.tail, 0.06, 0.4, 0.06, DARK, 0, -0.15, -0.05);
-    box(r.tail, 0.1, 0.1, 0.1, mat(GLOW, 0.8), 0, -0.38, -0.05);
-    return r;
-  },
-  hootbyte(P) { // robo-owl (biped)
-    const root = new THREE.Group();
-    const body = new THREE.Group(); root.add(body);
-    box(body, 0.9, 0.85, 0.75, P.body, 0, 0.72, 0);
-    box(body, 0.6, 0.5, 0.05, P.belly, 0, 0.62, 0.38);
-    for (let i = 0; i < 3; i++) box(body, 0.5, 0.04, 0.06, P.trim, 0, 0.5 + i * 0.12, 0.4);
-    const legs = [legRig(root, -0.22, 0.3, 0, 0.14, 0.3, METAL, '#ffb703'), legRig(root, 0.22, 0.3, 0, 0.14, 0.3, METAL, '#ffb703')];
-    const head = new THREE.Group(); head.position.set(0, 1.4, 0.02); root.add(head);
-    box(head, 0.95, 0.6, 0.7, P.body, 0, 0, 0);
-    const face = faceScreen(0.78, 0.42); face.position.set(0, 0, 0.361); head.add(face);
-    box(head, 0.86, 0.5, 0.04, DARK, 0, 0, 0.345);
-    box(head, 0.12, 0.14, 0.1, '#ffb703', 0, -0.3, 0.38); // beak
-    for (const s of [-1, 1]) box(head, 0.16, 0.22, 0.16, P.trim, s * 0.36, 0.38, 0).rotation.z = s * -0.3; // ear tufts
-    box(head, 0.04, 0.35, 0.04, METAL, 0, 0.45, -0.1);
-    box(head, 0.12, 0.12, 0.12, mat('#ff4d6d', 0.9), 0, 0.66, -0.1); // radar bulb
-    const wings = [];
-    for (const s of [-1, 1]) {
-      const w = new THREE.Group(); w.position.set(s * 0.47, 0.95, 0); body.add(w);
-      box(w, 0.12, 0.6, 0.55, P.trim, s * 0.04, -0.25, 0);
-      for (let i = 0; i < 3; i++) box(w, 0.13, 0.04, 0.5, mat(GLOW, 0.6), s * 0.05, -0.15 - i * 0.14, 0);
-      wings.push(w);
-    }
-    const tail = new THREE.Group(); tail.position.set(0, 0.45, -0.38); root.add(tail);
-    box(tail, 0.4, 0.1, 0.25, P.trim, 0, 0, -0.1);
-    return { root, body, legs, head, face, tail, wings, by: 0.72, biped: true };
-  },
-  wattamus(P) { // robo-hippo
-    const r = quad(P, { bodyW: 1.25, bodyH: 0.85, bodyL: 1.55, legH: 0.28, legW: 0.34, headW: 0.95, headH: 0.6, headL: 0.75, headY: 0.75 });
-    box(r.head, 1.0, 0.3, 0.3, P.trim, 0, -0.22, 0.32); // wide snout
-    for (const s of [-1, 1]) { box(r.head, 0.08, 0.14, 0.06, WHITE, s * 0.3, -0.05, 0.47); box(r.head, 0.14, 0.14, 0.1, P.trim, s * 0.36, 0.36, -0.2); }
-    box(r.body, 0.55, 0.35, 0.5, DARK, 0, r.by + 0.58, -0.2); // battery pack
-    box(r.body, 0.15, 0.1, 0.15, mat('#80ff72', 0.9), 0.15, r.by + 0.8, -0.2);
-    box(r.body, 0.15, 0.1, 0.15, mat('#ff595e', 0.9), -0.15, r.by + 0.8, -0.2);
-    box(r.tail, 0.1, 0.1, 0.2, METAL, 0, 0, -0.1);
-    return r;
-  },
-  longcoil(P) { // robo-giraffe
-    const r = quad(P, { bodyW: 0.7, bodyH: 0.6, bodyL: 1.1, legH: 0.95, legW: 0.17, headW: 0.42, headH: 0.42, headL: 0.6, headY: 2.55, headZ: 0.62 });
-    for (let i = 0; i < 9; i++) { // coil neck
-      box(r.body, i % 2 ? 0.22 : 0.28, 0.13, i % 2 ? 0.22 : 0.28, i % 2 ? METAL : P.body, 0, 1.6 + i * 0.12, 0.42 + i * 0.012);
-    }
-    for (const [x, y, z] of [[-0.36, 1.35, 0.2], [0.36, 1.25, -0.25], [-0.36, 1.2, -0.3], [0.36, 1.4, 0.25]]) box(r.body, 0.02, 0.16, 0.18, P.trim, x, y, z);
-    box(r.body, 0.36, 0.12, 0.5, P.trim, 0, 1.6, -0.1);
-    for (const s of [-1, 1]) { box(r.head, 0.06, 0.24, 0.06, METAL, s * 0.12, 0.3, -0.15); box(r.head, 0.1, 0.1, 0.1, mat(GLOW, 0.9), s * 0.12, 0.45, -0.15); }
-    box(r.tail, 0.05, 0.45, 0.05, METAL, 0, -0.2, 0);
-    return r;
-  },
-  snapgear(P) { // robo-croc
-    const r = quad(P, { bodyW: 0.85, bodyH: 0.45, bodyL: 1.6, legH: 0.22, legW: 0.22, headW: 0.62, headH: 0.36, headL: 0.95, headY: 0.48, headZ: 1.15, faceY: 0.05 });
-    r.face.position.set(0, 0.2, -0.1); r.face.rotation.x = -Math.PI / 2 + 0.6; // face looks up from top of head
-    for (let i = 0; i < 6; i++) box(r.head, 0.06, 0.08, 0.06, WHITE, (i % 2 ? 1 : -1) * 0.25, -0.18, 0.4 - i * 0.12); // teeth
-    for (let i = 0; i < 5; i++) { // gear spikes
-      const g = box(r.body, 0.08, 0.18, 0.18, P.trim, 0, 0.8, 0.55 - i * 0.28); g.rotation.x = Math.PI / 4;
-    }
-    for (let i = 0; i < 4; i++) box(r.tail, 0.5 - i * 0.1, 0.32 - i * 0.05, 0.3, i % 2 ? P.trim : P.body, 0, -0.05 - i * 0.02, -0.15 - i * 0.28);
-    return r;
-  },
-  frostpaw(P) { // robo-bear cub
-    const r = quad(P, { bodyW: 1.0, bodyH: 0.85, bodyL: 1.15, legH: 0.35, legW: 0.3, headW: 0.85, headH: 0.75, headL: 0.65, headY: 1.25, headZ: 0.55 });
-    for (const s of [-1, 1]) { box(r.head, 0.22, 0.22, 0.12, P.trim, s * 0.33, 0.46, -0.05); box(r.head, 0.1, 0.1, 0.13, '#bde0fe', s * 0.33, 0.46, -0.05); }
-    box(r.body, 0.5, 0.45, 0.05, mat('#7ae7ff', 0.7), 0, r.by + 0.05, 0.585); // ice core
-    box(r.head, 0.24, 0.16, 0.1, P.trim, 0, -0.32, 0.36);
-    box(r.tail, 0.2, 0.2, 0.15, P.trim, 0, 0, -0.05);
-    return r;
-  },
-  emberfox(P) { // robo-fox
-    const r = quad(P, { bodyW: 0.62, bodyH: 0.55, bodyL: 1.2, legH: 0.48, legW: 0.16, headW: 0.62, headH: 0.52, headL: 0.55, headY: 1.15, headZ: 0.68 });
-    for (const s of [-1, 1]) { const e = box(r.head, 0.18, 0.34, 0.1, P.trim, s * 0.2, 0.4, -0.05); e.rotation.z = s * -0.25; box(r.head, 0.08, 0.18, 0.11, mat('#ff9e00', 0.7), s * 0.2, 0.38, -0.04).rotation.z = s * -0.25; }
-    box(r.head, 0.3, 0.2, 0.25, WHITE, 0, -0.18, 0.32);
-    for (let i = 0; i < 4; i++) box(r.tail, 0.32 - i * 0.03, 0.3, 0.26, i === 3 ? mat('#ffd166', 0.9) : mat('#ff7b00', 0.4 + i * 0.1), 0, 0.1 + i * 0.12, -0.1 - i * 0.22);
-    return r;
-  },
-};
-
-export function buildCreature(species, color) {
-  const P = { body: new THREE.MeshLambertMaterial({ color }), belly: mat(shade(color, 0.15)), trim: mat(shade(color, -0.18)), legs: mat(METAL) };
-  const rig = (BUILDERS[species] || BUILDERS.bolthorn)(P);
-  rig.paint = P.body;
-  rig.setColor = (c) => { P.body.color.set(c); P.belly = mat(shade(c, 0.15)); };
-  const wrap = new THREE.Group();
-  wrap.add(rig.root);
-  rig.wrap = wrap;
+// Horse-family body used by zebra, pegasus and unicorn.
+function horse(P, opt = {}) {
+  const rig = { eyes: [], legs: [], wings: [] };
+  const root = new THREE.Group(); rig.root = root;
+  const body = group(root); rig.body = body;
+  const legH = 0.9, bw = 0.74, bh = 0.7, bl = 1.6, by = legH + bh / 2;
+  box(body, bw, bh, bl, P.coat, 0, by, 0);
+  box(body, bw * 0.94, bh * 0.92, 0.3, P.coat, 0, by - 0.02, bl / 2 + 0.1); // chest
+  box(body, bw * 0.9, 0.14, bl * 0.86, P.coat, 0, by + bh / 2 + 0.06, -0.04); // back roundness
+  box(body, bw * 0.96, bh * 0.94, 0.26, P.coat, 0, by + 0.02, -bl / 2 - 0.08); // rump
+  box(body, bw * 0.78, 0.1, bl * 0.72, P.belly, 0, by - bh / 2 - 0.03, 0); // belly
+  for (const s of [-1, 1]) box(body, 0.04, bh * 0.5, bl * 0.5, P.shadow, s * (bw / 2 + 0.005), by - 0.05, 0); // side shading
+  const lx = 0.24, lz = 0.6;
+  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    rig.legs.push(leg(root, sx * lx, legH, sz * lz, { upper: P.coat, lower: P.legLow || P.coat, hoof: P.hoof, feather: P.feather, w: 0.21, h: legH }));
+  }
+  // neck
+  const neck = group(root, 0, by + 0.2, bl / 2 + 0.05); neck.rotation.x = 0.55; rig.neck = neck;
+  box(neck, 0.4, 0.98, 0.48, P.coat, 0, 0.45, 0);
+  box(neck, 0.32, 0.6, 0.06, P.belly, 0, 0.32, 0.25); // throat
+  collar(neck, 0.18, 0, 0.44, 0.52);
+  // mane down the back of the neck
+  const maneCols = P.mane;
+  for (let i = 0; i < 6; i++) {
+    const c = Array.isArray(maneCols) ? maneCols[i % maneCols.length] : maneCols;
+    box(neck, 0.16, 0.22, opt.stiffMane ? 0.22 : 0.18, c, 0, 0.12 + i * 0.16, -0.3 - (opt.stiffMane ? 0.02 : 0.03 * Math.sin(i)));
+    if (!opt.stiffMane) box(neck, 0.18, 0.12, 0.14, c, (i % 2 ? 1 : -1) * 0.12, 0.1 + i * 0.16, -0.32);
+  }
+  // head
+  const head = group(neck, 0, 0.92, 0.06); head.rotation.x = -0.32; rig.head = head;
+  box(head, 0.48, 0.5, 0.54, P.coat, 0, 0.04, 0.04);
+  box(head, 0.4, 0.38, 0.44, P.muzzle, 0, -0.06, 0.5);
+  box(head, 0.42, 0.08, 0.3, P.coat, 0, 0.13, 0.42); // nose bridge
+  for (const s of [-1, 1]) box(head, 0.07, 0.06, 0.02, '#1a1a1a', s * 0.11, 0.0, 0.725); // nostrils
+  box(head, 0.28, 0.03, 0.02, '#1a1a1a', 0, -0.16, 0.725); // mouth
+  box(head, 0.3, 0.1, 0.36, P.muzzle, 0, -0.22, 0.46); // chin
+  for (const s of [-1, 1]) {
+    const ear = box(head, 0.12, 0.28, 0.09, P.coat, s * 0.15, 0.4, -0.1, 0, 0, s * -0.18);
+    box(head, 0.06, 0.18, 0.02, '#ffb3c1', s * 0.15, 0.38, -0.05, 0, 0, s * -0.18);
+    void ear;
+    rig.eyes.push(makeEye(head, { x: s * 0.245, y: 0.12, z: 0.12, s: 0.18, side: s, yaw: 1.15, irisMat: P.eye, lidMat: P.coat }));
+  }
+  const fore = Array.isArray(maneCols) ? maneCols : [maneCols];
+  box(head, 0.22, 0.14, 0.2, fore[0], 0, 0.33, 0.1);
+  box(head, 0.16, 0.12, 0.14, fore[1 % fore.length], 0.04, 0.27, 0.22);
+  // tail
+  const tail = group(root, 0, by + 0.22, -bl / 2 - 0.2); rig.tail = tail;
+  const tc = P.tail || maneCols;
+  for (let i = 0; i < 5; i++) {
+    const c = Array.isArray(tc) ? tc[i % tc.length] : tc;
+    box(tail, 0.18 - i * 0.01, 0.24, 0.18, c, 0, -0.05 - i * 0.18, -0.08 - i * 0.05);
+  }
+  rig.headTop = 2.75;
   return rig;
 }
 
-// Accessories added on evolution.
-export function addStageDecor(rig, stage) {
-  if (rig.decor) { rig.head.remove(rig.decor); rig.decor = null; }
-  const d = new THREE.Group();
-  const top = new THREE.Box3().setFromObject(rig.head).max.y - rig.head.getWorldPosition(new THREE.Vector3()).y;
-  if (stage === 'junior') {
-    box(d, 0.04, 0.22, 0.04, METAL, 0.2, top + 0.1, 0);
-    box(d, 0.1, 0.1, 0.1, mat('#ffd166', 0.9), 0.2, top + 0.25, 0);
-  } else if (stage === 'adult') {
-    box(d, 0.5, 0.06, 0.5, mat('#ffd166', 0.3), 0, top + 0.03, 0);
-    box(d, 0.3, 0.2, 0.3, mat('#ef476f', 0.2), 0, top + 0.16, 0);
-  } else if (stage === 'legend') {
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      box(d, 0.09, 0.22, 0.09, mat('#ffd60a', 0.8), Math.cos(a) * 0.22, top + 0.12, Math.sin(a) * 0.22);
-    }
-    box(d, 0.5, 0.07, 0.5, mat('#ffd60a', 0.6), 0, top + 0.03, 0);
-    box(d, 0.08, 0.08, 0.08, mat('#ff4dff', 1), 0, top + 0.18, 0.22);
+function wing(parent, side, P, cols) {
+  const w = group(parent, side * 0.36, 0, 0);
+  const inner = group(w); inner.scale.x = side;
+  box(inner, 0.7, 0.12, 0.26, P.coat, 0.35, 0, 0.05);
+  for (let i = 0; i < 6; i++) {
+    const len = 0.5 + i * 0.07;
+    box(inner, 0.15, 0.06, len, cols[Math.min(cols.length - 1, Math.floor(i / 2))], 0.12 + i * 0.13, -0.02, -len / 2 + 0.12);
   }
-  rig.head.add(d);
-  rig.decor = d;
+  for (let i = 0; i < 4; i++) box(inner, 0.17, 0.05, 0.3, cols[cols.length - 1], 0.55 + i * 0.12, -0.05, -0.62 - i * 0.04); // primaries
+  box(inner, 0.6, 0.08, 0.22, cols[0], 0.32, 0.04, 0.12); // coverts
+  return w;
 }
 
-export const STAGE_SCALE = { sprout: 1.05, junior: 1.25, adult: 1.45, legend: 1.6 };
-
-// ---------------- 2D pixel eggs ----------------
-const EGG_STYLES = {
-  ember: { base: '#d8432b', light: '#ff8a3d', dark: '#7a1d10', spot: '#ffd166', pattern: 'cracks' },
-  moss: { base: '#58b947', light: '#9be564', dark: '#2a6b25', spot: '#f7f7f7', pattern: 'drips' },
-  frost: { base: '#7ec8e3', light: '#d6f3ff', dark: '#3a7ca5', spot: '#ffffff', pattern: 'flakes' },
+// ---------------- species ----------------
+const BUILD = {
+  zebra(P) {
+    P.coat = mat('#f7f7f2'); P.belly = mat('#ffffff'); P.shadow = mat('#e6e6e0'); P.muzzle = mat('#1d1d24');
+    P.mane = [P.paint, '#f7f7f2']; P.tail = ['#f7f7f2', '#f7f7f2', P.paint, P.paint, P.paint];
+    P.hoof = '#1d1d24';
+    const r = horse(P, { stiffMane: true });
+    const S = P.paint, by = 1.25;
+    // body stripes (chevrons over the back)
+    [-0.68, -0.42, -0.16, 0.1, 0.36, 0.6].forEach((z, i) => {
+      const h = 0.62 - (i % 2) * 0.12;
+      for (const s of [-1, 1]) box(r.body, 0.02, h, 0.09, S, s * 0.375, by + 0.35 - h / 2, z, (i - 2.5) * 0.06, 0, 0);
+      box(r.body, 0.76, 0.02, 0.09, S, 0, by + 0.42, z);
+    });
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) box(r.body, 0.02, 0.07, 0.3, S, s * 0.382, by + 0.2 - k * 0.15, -0.88); // rump stripes
+    r.legs.forEach((l) => { for (let k = 0; k < 5; k++) box(l, 0.235, 0.045, 0.26, S, 0, -0.1 - k * 0.15, 0.005); });
+    for (let k = 0; k < 5; k++) box(r.neck, 0.41, 0.06, 0.49, S, 0, 0.3 + k * 0.15, 0, 0.25, 0, 0);
+    for (let k = 0; k < 3; k++) box(r.head, 0.49, 0.04, 0.4, S, 0, 0.18 - k * 0.1 + 0.05, 0.12, 0, 0, 0);
+    return r;
+  },
+  pegasus(P) {
+    P.coat = P.paintMat; P.belly = mat(shade(P.paint, 0.04)); P.shadow = mat(shade(P.paint, -0.06)); P.muzzle = mat(shade(P.paint, -0.03));
+    P.mane = ['#7fd3ff', '#b6e6ff', '#5bb8f0']; P.tail = ['#7fd3ff', '#b6e6ff', '#5bb8f0', '#b6e6ff'];
+    P.hoof = mat('#f2c14e', 0.15); P.feather = mat('#ffffff');
+    const r = horse(P);
+    const wings = group(r.body, 0, 1.58, 0.35);
+    r.wings = [wing(wings, -1, P, [P.paint, '#e8f3ff', '#bfe3ff']), wing(wings, 1, P, [P.paint, '#e8f3ff', '#bfe3ff'])];
+    r.wingRest = 0.35;
+    return r;
+  },
+  unicorn(P) {
+    P.coat = P.paintMat; P.belly = mat(shade(P.paint, 0.04)); P.shadow = mat(shade(P.paint, -0.06)); P.muzzle = mat(shade(P.paint, -0.02));
+    const rainbow = ['#ff6b9d', '#ffa94d', '#ffe066', '#69db7c', '#4dabf7', '#b197fc'];
+    P.mane = rainbow; P.tail = rainbow; P.hoof = mat('#c9a7ff'); P.feather = mat('#fff0fb');
+    const r = horse(P);
+    const horn = group(r.head, 0, 0.36, 0.3); horn.rotation.x = 0.55;
+    for (let k = 0; k < 6; k++) {
+      const s = 0.15 - k * 0.02;
+      box(horn, s, 0.11, s, k % 2 ? mat('#fff3c4', 0.2) : mat('#f2c14e', 0.25), 0, k * 0.1, 0, 0, k * 0.55, 0);
+    }
+    box(horn, 0.03, 0.06, 0.03, mat('#ffffff', 0.8), 0, 0.62, 0);
+    for (const s of [-1, 1]) box(r.body, 0.03, 0.12, 0.12, mat('#ffd6f5', 0.3), s * 0.38, 1.45, -0.55); // cutie sparkles
+    return r;
+  },
+  buffalo(P) {
+    const rig = { eyes: [], legs: [], wings: [] };
+    const root = new THREE.Group(); rig.root = root;
+    const body = group(root); rig.body = body;
+    const C = P.paintMat, dark = mat(shade(P.paint, -0.12)), light = mat(shade(P.paint, 0.08));
+    const legH = 0.58, by = legH + 0.5;
+    box(body, 1.18, 1.0, 1.75, C, 0, by, 0);
+    box(body, 1.08, 0.3, 0.8, C, 0, by + 0.62, 0.38); // shoulder hump
+    box(body, 1.12, 0.92, 0.32, C, 0, by - 0.02, 0.98); // chest
+    box(body, 1.12, 0.95, 0.24, C, 0, by - 0.02, -0.96); // rump
+    box(body, 0.96, 0.12, 1.3, dark, 0, by - 0.54, 0); // belly
+    box(body, 1.2, 0.5, 0.5, dark, 0, by + 0.1, 0.75); // shaggy front coat
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box(body, 0.04, 0.12, 0.18, dark, s * 0.6, by + 0.25 - i * 0.18, 0.4 - (i % 2) * 0.3); // fur tufts
+    for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+      rig.legs.push(leg(root, sx * 0.38, legH, sz * 0.62, { upper: C, lower: dark, hoof: '#1c1717', w: 0.3, h: legH }));
+    }
+    rig.neck = group(root, 0, by + 0.05, 0.95);
+    collar(rig.neck, 0.05, 0.12, 0.8, 0.4);
+    const head = group(rig.neck, 0, -0.02, 0.3); rig.head = head;
+    box(head, 0.8, 0.64, 0.58, C, 0, 0.05, 0.12);
+    box(head, 0.62, 0.44, 0.4, mat('#8a8e99'), 0, -0.14, 0.5); // muzzle
+    box(head, 0.5, 0.08, 0.2, mat('#6c707b'), 0, 0.09, 0.56);
+    for (const s of [-1, 1]) box(head, 0.1, 0.08, 0.02, '#141414', s * 0.14, -0.06, 0.705);
+    box(head, 0.36, 0.03, 0.02, '#141414', 0, -0.26, 0.705);
+    box(head, 0.5, 0.14, 0.12, dark, 0, 0.31, 0.38); // fringe
+    // the horn boss and sweeping horns
+    const horn = mat('#ebe4d0'), hornD = mat('#bfb49a'), tip = mat('#3a3430');
+    box(head, 0.9, 0.2, 0.4, horn, 0, 0.42, 0.02);
+    box(head, 0.7, 0.08, 0.3, hornD, 0, 0.52, 0.02);
+    for (const s of [-1, 1]) {
+      box(head, 0.36, 0.2, 0.3, horn, s * 0.6, 0.36, 0.02, 0, 0, s * -0.4);
+      box(head, 0.28, 0.17, 0.24, hornD, s * 0.84, 0.2, 0.06, 0, 0, s * -0.1);
+      box(head, 0.16, 0.34, 0.18, horn, s * 0.98, 0.36, 0.1, 0.15, 0, s * 0.2);
+      box(head, 0.11, 0.18, 0.12, tip, s * 1.02, 0.6, 0.13, 0.15, 0, s * 0.2);
+      box(head, 0.3, 0.14, 0.1, C, s * 0.5, 0.15, -0.1, 0, 0, s * -0.25); // ears
+      box(head, 0.2, 0.08, 0.02, '#ffb3c1', s * 0.5, 0.15, -0.045, 0, 0, s * -0.25);
+      rig.eyes.push(makeEye(head, { x: s * 0.405, y: 0.1, z: 0.28, s: 0.17, side: s, yaw: 0.85, irisMat: P.eye, lidMat: C }));
+    }
+    const tail = group(root, 0, by + 0.35, -1.08); rig.tail = tail;
+    box(tail, 0.07, 0.7, 0.07, C, 0, -0.35, -0.04);
+    box(tail, 0.16, 0.24, 0.16, '#1c1717', 0, -0.78, -0.05);
+    rig.headTop = 1.9;
+    return rig;
+  },
+  phoenix(P) {
+    const rig = { eyes: [], legs: [], wings: [], biped: true };
+    const root = new THREE.Group(); rig.root = root;
+    const body = group(root); rig.body = body;
+    const C = P.paintMat, orange = mat('#ff8c1a', 0.15), gold = mat('#ffd23f', 0.35), deep = mat(shade(P.paint, -0.15), 0.05);
+    for (const s of [-1, 1]) {
+      const l = group(root, s * 0.17, 0.62, 0.02);
+      box(l, 0.08, 0.55, 0.08, '#d9a017', 0, -0.3, 0);
+      box(l, 0.12, 0.12, 0.12, '#d9a017', 0, -0.05, 0);
+      for (const t of [-0.08, 0, 0.08]) box(l, 0.04, 0.04, 0.2, '#6b4a12', t, -0.6, 0.08);
+      rig.legs.push(l);
+    }
+    const torso = group(body, 0, 1.0, 0); torso.rotation.x = -0.22;
+    box(torso, 0.66, 0.74, 0.86, C, 0, 0, 0);
+    box(torso, 0.54, 0.58, 0.2, orange, 0, -0.04, 0.44); // chest
+    box(torso, 0.4, 0.3, 0.1, gold, 0, -0.08, 0.54);
+    box(torso, 0.6, 0.12, 0.7, deep, 0, 0.4, -0.05);
+    rig.neck = group(body, 0, 1.36, 0.32);
+    box(rig.neck, 0.38, 0.38, 0.36, C, 0, 0.1, 0);
+    collar(rig.neck, 0.0, 0, 0.42, 0.4);
+    const head = group(rig.neck, 0, 0.42, 0.06); rig.head = head;
+    box(head, 0.48, 0.44, 0.5, C, 0, 0, 0);
+    box(head, 0.44, 0.14, 0.3, orange, 0, -0.18, 0.08); // cheeks
+    box(head, 0.2, 0.15, 0.26, mat('#ffcf33'), 0, -0.02, 0.36); // beak
+    box(head, 0.14, 0.12, 0.08, mat('#c98a00'), 0, -0.09, 0.5);
+    box(head, 0.16, 0.06, 0.2, mat('#e0a800'), 0, -0.13, 0.32);
+    const crestCols = [mat('#ff4d2e', 0.3), mat('#ff8c1a', 0.4), gold];
+    for (let i = 0; i < 4; i++) box(head, 0.08, 0.42 - i * 0.05, 0.09, crestCols[i % 3], 0, 0.36, -0.06 - i * 0.1, -0.35 - i * 0.22, 0, 0);
+    for (const s of [-1, 1]) rig.eyes.push(makeEye(head, { x: s * 0.245, y: 0.06, z: 0.08, s: 0.16, side: s, yaw: 1.1, irisMat: P.eye, lidMat: C }));
+    const wings = group(body, 0, 1.15, 0.05);
+    const cols = [P.paint, '#ff8c1a', '#ffd23f'];
+    const fakeP = { coat: C };
+    rig.wings = [wing(wings, -1, fakeP, cols), wing(wings, 1, fakeP, cols)];
+    rig.wings.forEach((w) => w.children[0].children.forEach((m, i) => { if (i > 6) m.material = mat(m.material.color.getHexString() === 'ffd23f' ? '#ffd23f' : '#' + m.material.color.getHexString(), 0.3); }));
+    rig.wingRest = 0.15;
+    const tail = group(root, 0, 0.92, -0.42); rig.tail = tail;
+    const tc = [C, orange, gold];
+    for (let i = -2; i <= 2; i++) {
+      const f = group(tail); f.rotation.set(0.45, i * 0.22, 0);
+      box(f, 0.11, 0.05, 1.0, tc[0], 0, 0, -0.5);
+      box(f, 0.13, 0.05, 0.35, tc[1], 0, 0, -1.12);
+      box(f, 0.18, 0.06, 0.16, tc[2], 0, 0, -1.36);
+      box(f, 0.08, 0.065, 0.08, mat('#3cf0ff', 0.6), 0, 0.005, -1.36); // eye-spot
+    }
+    rig.headTop = 2.3;
+    rig.fiery = true;
+    return rig;
+  },
 };
-export function drawEgg(canvas, type, crack = 0) {
-  const s = EGG_STYLES[type];
-  const g = canvas.getContext('2d');
-  const W = 24, H = 30;
-  canvas.width = W; canvas.height = H;
-  g.clearRect(0, 0, W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const nx = (x + 0.5 - W / 2) / (W / 2 - 1.5), ny = (y + 0.5 - H * 0.56) / (H * 0.44);
-    const r = nx * nx * (ny < 0 ? 1.35 + ny * 0.35 : 1) + ny * ny;
-    if (r > 1) continue;
-    let col = s.base;
-    if (r > 0.82) col = s.dark;
-    else if (nx < -0.25 && ny < -0.2 && r < 0.55) col = s.light;
-    if (s.pattern === 'cracks' && ((x * 7 + y * 3) % 23 === 0 || (y > 14 && (x + y) % 11 === 0))) col = s.spot;
-    if (s.pattern === 'drips' && y < 11 + ((x * 5) % 4) && r < 0.82) col = s.light;
-    if (s.pattern === 'drips' && ((x === 8 && y === 6) || (x === 14 && y === 9) || (x === 11 && y === 4))) col = s.spot;
-    if (s.pattern === 'flakes' && ((x % 6 === 3 && y % 7 === 4) || (x % 6 === 2 && y % 7 === 4) || (x % 6 === 3 && y % 7 === 3))) col = s.spot;
-    g.fillStyle = col; g.fillRect(x, y, 1, 1);
+
+export const SPECIES_LIST = ['buffalo', 'zebra', 'pegasus', 'unicorn', 'phoenix'];
+
+export function buildCreature(species, color, eyeColor) {
+  const P = { paint: color, paintMat: new THREE.MeshLambertMaterial({ color }), eye: new THREE.MeshLambertMaterial({ color: eyeColor || '#4a2c17' }) };
+  if (species === 'phoenix') { P.paintMat.emissive = new THREE.Color(color); P.paintMat.emissiveIntensity = 0.12; }
+  const rig = (BUILD[species] || BUILD.buffalo)(P);
+  rig.species = species;
+  rig.paintMat = P.paintMat; rig.eyeMat = P.eye;
+  rig.setColor = (c) => { P.paintMat.color.set(c); if (species === 'phoenix') P.paintMat.emissive.set(c); };
+  rig.setEye = (c) => P.eye.color.set(c);
+  rig.wrap = new THREE.Group();
+  rig.wrap.add(rig.root);
+  setExpression(rig, 'happy');
+  return rig;
+}
+
+// Accessories that appear as a pet grows up.
+export function addStageDecor(rig, stage) {
+  if (rig.decor) { rig.decor.forEach((d) => d.parent.remove(d)); }
+  rig.decor = [];
+  const top = rig.species === 'buffalo' ? 0.5 : rig.species === 'phoenix' ? 0.3 : 0.45;
+  if ((stage === 'adult' || stage === 'legend') && !rig.biped) {
+    const blanket = group(rig.body, 0, rig.species === 'buffalo' ? 1.62 : 1.62, rig.species === 'buffalo' ? -0.1 : 0);
+    const big = rig.species === 'buffalo' ? 1.24 : 0.8;
+    box(blanket, big, 0.06, 0.8, stage === 'legend' ? '#7b2cbf' : '#c0392b', 0, 0, 0);
+    box(blanket, big + 0.02, 0.07, 0.08, '#f2c14e', 0, 0, 0.4); box(blanket, big + 0.02, 0.07, 0.08, '#f2c14e', 0, 0, -0.4);
+    for (const s of [-1, 1]) box(blanket, 0.04, 0.4, 0.8, stage === 'legend' ? '#7b2cbf' : '#c0392b', s * (big / 2 + 0.02), -0.2, 0);
+    rig.decor.push(blanket);
   }
-  if (crack > 0) {
-    g.fillStyle = '#1a1a1a';
-    const pts = [[4, 13], [6, 15], [8, 12], [10, 15], [12, 12], [14, 15], [16, 12], [18, 15], [20, 13]];
-    pts.slice(0, Math.ceil(pts.length * crack)).forEach(([x, y]) => g.fillRect(x, y, 2, 1));
+  if (stage === 'adult' && rig.biped) {
+    const pend = group(rig.neck, 0, -0.1, 0.24);
+    box(pend, 0.2, 0.2, 0.05, mat('#f2c14e', 0.3)); box(pend, 0.1, 0.1, 0.06, mat('#3cf0ff', 0.8));
+    rig.decor.push(pend);
   }
+  if (stage === 'junior') {
+    const bow = group(rig.head, 0, top, -0.1);
+    box(bow, 0.14, 0.1, 0.1, '#ff4d6d'); box(bow, 0.12, 0.16, 0.08, '#ff4d6d', -0.12, 0, 0); box(bow, 0.12, 0.16, 0.08, '#ff4d6d', 0.12, 0, 0);
+    rig.decor.push(bow);
+  }
+  if (stage === 'legend') {
+    const crown = group(rig.head, 0, top + 0.04, -0.05);
+    const g = mat('#ffd23f', 0.45);
+    box(crown, 0.42, 0.1, 0.42, g);
+    for (const [x, z] of [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17], [0, 0.19], [0, -0.19]]) box(crown, 0.08, 0.16, 0.08, g, x, 0.12, z);
+    box(crown, 0.08, 0.08, 0.05, mat('#e63946', 0.6), 0, 0.04, 0.22);
+    rig.decor.push(crown);
+  }
+}
+
+export const STAGE_SCALE = { sprout: 0.72, junior: 0.86, adult: 1.0, legend: 1.12 };
+
+// ---------------- people ----------------
+export function buildPerson({ shirt = '#3a7d44', pants = '#c8a26b', skin = '#f1c27d', hair = '#4a2c17', hat = null, backpack = false } = {}) {
+  const rig = { legs: [], arms: [] };
+  const root = new THREE.Group(); rig.root = root;
+  for (const s of [-1, 1]) {
+    const l = group(root, s * 0.11, 0.62, 0);
+    box(l, 0.17, 0.5, 0.18, pants, 0, -0.25, 0);
+    box(l, 0.19, 0.12, 0.26, '#5a3a22', 0, -0.56, 0.03);
+    rig.legs.push(l);
+  }
+  const body = group(root, 0, 0.62, 0); rig.body = body;
+  box(body, 0.42, 0.5, 0.26, shirt, 0, 0.26, 0);
+  box(body, 0.44, 0.07, 0.28, '#5a3a22', 0, 0.03, 0); // belt
+  box(body, 0.08, 0.08, 0.02, '#f2c14e', 0, 0.03, 0.15);
+  box(body, 0.1, 0.12, 0.02, shade(shirt, 0.15), 0.12, 0.38, 0.135); // pocket
+  if (backpack) { box(body, 0.32, 0.36, 0.16, '#a0522d', 0, 0.28, -0.21); box(body, 0.34, 0.08, 0.18, '#7a3e1f', 0, 0.42, -0.21); }
+  for (const s of [-1, 1]) {
+    const a = group(body, s * 0.27, 0.46, 0);
+    box(a, 0.13, 0.42, 0.15, shirt, 0, -0.18, 0);
+    box(a, 0.12, 0.12, 0.13, skin, 0, -0.43, 0);
+    rig.arms.push(a);
+  }
+  const head = group(body, 0, 0.52, 0); rig.head = head;
+  box(head, 0.34, 0.34, 0.32, skin, 0, 0.17, 0);
+  box(head, 0.36, 0.1, 0.34, hair, 0, 0.32, -0.01);
+  box(head, 0.36, 0.22, 0.08, hair, 0, 0.2, -0.15);
+  for (const s of [-1, 1]) { box(head, 0.06, 0.08, 0.02, '#1a1a1a', s * 0.08, 0.19, 0.165); box(head, 0.025, 0.025, 0.01, '#ffffff', s * 0.08 - 0.015, 0.21, 0.172); }
+  box(head, 0.1, 0.03, 0.02, '#a0522d', 0, 0.09, 0.165);
+  if (hat === 'ranger') {
+    box(head, 0.52, 0.05, 0.5, '#6b8e23', 0, 0.37, 0.02);
+    box(head, 0.36, 0.16, 0.34, '#7a9e2f', 0, 0.45, 0);
+    box(head, 0.37, 0.04, 0.35, '#4b3621', 0, 0.39, 0);
+  } else if (hat === 'cap') {
+    box(head, 0.36, 0.12, 0.34, shirt, 0, 0.38, 0); box(head, 0.3, 0.04, 0.18, shirt, 0, 0.33, 0.22);
+  }
+  rig.wrap = new THREE.Group(); rig.wrap.add(root);
+  return rig;
 }
 
 // ---------------- portraits ----------------
-let snapRenderer, snapScene, snapCam;
+let snap = null;
 const portraitCache = new Map();
-export function portrait(species, color, expr = 'happy', size = 96) {
-  const key = `${species}|${color}|${expr}|${size}`;
+export function portrait(species, color, eye, expr = 'happy', size = 128) {
+  const key = `${species}|${color}|${eye}|${expr}|${size}`;
   if (portraitCache.has(key)) return portraitCache.get(key);
-  if (!snapRenderer) {
+  if (!snap) {
     const c = document.createElement('canvas');
-    snapRenderer = new THREE.WebGLRenderer({ canvas: c, antialias: false, alpha: true, preserveDrawingBuffer: true });
-    snapScene = new THREE.Scene();
-    snapScene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.2));
-    const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(2, 3, 4); snapScene.add(d);
-    snapCam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+    const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.0));
+    const d = new THREE.DirectionalLight(0xffffff, 1.8); d.position.set(3, 4, 5); scene.add(d);
+    snap = { r, scene, cam: new THREE.PerspectiveCamera(28, 1, 0.1, 60) };
   }
-  snapRenderer.setSize(size, size, false);
-  const rig = buildCreature(species, color);
-  setExpression(rig.face, expr);
-  snapScene.add(rig.wrap);
+  snap.r.setSize(size, size, false);
+  const rig = buildCreature(species, color, eye);
+  setExpression(rig, expr);
+  rig.wrap.rotation.y = 0.75;
+  snap.scene.add(rig.wrap);
   const bb = new THREE.Box3().setFromObject(rig.wrap);
-  const ctr = bb.getCenter(new THREE.Vector3()); const sz = bb.getSize(new THREE.Vector3()).length();
-  rig.wrap.rotation.y = 0.6;
-  snapCam.position.set(ctr.x + sz * 0.9, ctr.y + sz * 0.35, ctr.z + sz * 1.6);
-  snapCam.lookAt(ctr.x, ctr.y + sz * 0.05, ctr.z);
-  snapRenderer.render(snapScene, snapCam);
-  const url = snapRenderer.domElement.toDataURL();
-  snapScene.remove(rig.wrap);
+  const ctr = bb.getCenter(new THREE.Vector3()); const sz = bb.getSize(new THREE.Vector3());
+  const r = Math.max(sz.x, sz.y, sz.z);
+  snap.cam.position.set(ctr.x + r * 0.55, ctr.y + r * 0.35, ctr.z + r * 2.1);
+  snap.cam.lookAt(ctr.x, ctr.y, ctr.z);
+  snap.r.render(snap.scene, snap.cam);
+  const url = snap.r.domElement.toDataURL();
+  snap.scene.remove(rig.wrap);
+  portraitCache.set(key, url);
+  return url;
+}
+// Head-and-shoulders avatar for the chat screen.
+export function avatar(species, color, eye, expr = 'happy', size = 96) {
+  const key = `av|${species}|${color}|${eye}|${expr}|${size}`;
+  if (portraitCache.has(key)) return portraitCache.get(key);
+  portrait(species, color, eye, expr, 8); // make sure the renderer exists
+  snap.r.setSize(size, size, false);
+  const rig = buildCreature(species, color, eye);
+  setExpression(rig, expr);
+  rig.wrap.rotation.y = 0.55;
+  snap.scene.add(rig.wrap);
+  rig.wrap.updateMatrixWorld(true);
+  const hp = rig.head.getWorldPosition(new THREE.Vector3());
+  snap.cam.position.set(hp.x + 0.9, hp.y + 0.35, hp.z + 1.9);
+  snap.cam.lookAt(hp.x, hp.y - 0.05, hp.z);
+  snap.r.render(snap.scene, snap.cam);
+  const url = snap.r.domElement.toDataURL();
+  snap.scene.remove(rig.wrap);
   portraitCache.set(key, url);
   return url;
 }

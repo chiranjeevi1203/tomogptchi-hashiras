@@ -5,26 +5,44 @@ import { db } from './db.js';
 const TIME_SCALE = Number(process.env.TIME_SCALE || 1);
 const HOUR = 3600_000 / TIME_SCALE;
 
+// The five adoptable pets. Each has a default job; keepers can change it.
 export const SPECIES = {
-  bolthorn: { name: 'Bolthorn', kind: 'robo-rhino', biome: 'savanna', blurb: 'A stubborn little tank with a lightning horn.' },
-  stripewatt: { name: 'Stripewatt', kind: 'robo-zebra', biome: 'meadow', blurb: 'Neon stripes that pulse when it laughs.' },
-  hootbyte: { name: 'Hootbyte', kind: 'robo-owl', biome: 'forest', blurb: 'Night-shift thinker with a radar antenna.' },
-  wattamus: { name: 'Wattamus', kind: 'robo-hippo', biome: 'lagoon', blurb: 'Big battery, bigger appetite.' },
-  longcoil: { name: 'Longcoil', kind: 'robo-giraffe', biome: 'savanna', blurb: 'Its spring neck sees over every cloud.' },
-  snapgear: { name: 'Snapgear', kind: 'robo-croc', biome: 'lagoon', blurb: 'All gears and grins. Mostly grins.' },
-  frostpaw: { name: 'Frostpaw', kind: 'robo-bear cub', biome: 'tundra', blurb: 'Runs a tiny freezer in its chest.' },
-  emberfox: { name: 'Emberfox', kind: 'robo-fox', biome: 'volcano', blurb: 'Tail made of warm glowing coils.' },
+  buffalo: {
+    name: 'Buffalo', kind: 'sky buffalo', biome: 'savanna', role: 'work', food: 'a fresh bale of golden grass',
+    blurb: 'Strong, steady and stubborn about deadlines. Carries your workload so you don\'t have to.',
+    voice: 'Speak like a calm, dependable, slightly gruff buffalo. Occasional "*snort*".',
+    color: '#5d6170', eye: '#7a4a1e',
+  },
+  zebra: {
+    name: 'Zebra', kind: 'sky zebra', biome: 'grassland', role: 'planner', food: 'a bunch of crunchy carrots',
+    blurb: 'Every stripe is a time-block. Keeps your day organised and on track.',
+    voice: 'Speak like an upbeat, organised zebra who loves lists and timetables. Occasional "*whinny*".',
+    color: '#1d1d24', eye: '#4a2c17',
+  },
+  pegasus: {
+    name: 'Pegasus', kind: 'winged pegasus', biome: 'cloud', role: 'study', food: 'a bucket of golden oats',
+    blurb: 'Flies through knowledge. Explains, quizzes and keeps your study sessions soaring.',
+    voice: 'Speak like a bright, encouraging pegasus tutor. Occasional "*flap flap*".',
+    color: '#f4f6fb', eye: '#2f80ed',
+  },
+  unicorn: {
+    name: 'Unicorn', kind: 'rainbow unicorn', biome: 'enchanted', role: 'wellness', food: 'a basket of rainbow berries',
+    blurb: 'Gentle magic for your wellbeing: breaks, water, sleep and kind words.',
+    voice: 'Speak like a gentle, warm, sparkly unicorn. Occasional "*sparkle*".',
+    color: '#fdeefe', eye: '#8e44ad',
+  },
+  phoenix: {
+    name: 'Phoenix', kind: 'fire phoenix', biome: 'volcanic', role: 'coach', food: 'a handful of spicy ember-seeds',
+    blurb: 'Rises from every setback. Your habit and goals coach that never gives up on you.',
+    voice: 'Speak like a fiery, motivating phoenix coach. Occasional "*fwoosh*".',
+    color: '#e63946', eye: '#f4b400',
+  },
 };
-
-// Each egg type hatches into a pool of species.
-export const EGGS = {
-  ember: ['emberfox', 'bolthorn', 'longcoil'],
-  moss: ['stripewatt', 'hootbyte', 'snapgear'],
-  frost: ['frostpaw', 'wattamus', 'hootbyte'],
-};
+export const speciesOf = (key) => SPECIES[key] || SPECIES.buffalo;
 
 export const ROLES = {
   companion: { label: 'Best Buddy', prompt: 'You are a warm, playful companion. Chat about anything, cheer the keeper on.' },
+  coach: { label: 'Goals Coach', prompt: 'You coach the keeper on habits and goals: set small targets, track streaks, celebrate wins and help them restart after a slip.' },
   planner: { label: 'Daily Planner', prompt: 'You help the keeper plan their day: routines, to-dos, reminders, habits. Ask about today and help break plans into small steps.' },
   work: { label: 'Work Buddy', prompt: 'You are a focused work sidekick: help with tasks, priorities, emails, meetings and getting unstuck. Keep advice concrete.' },
   study: { label: 'Study Coach', prompt: 'You help the keeper learn: explain ideas simply, quiz them, and suggest study sessions.' },
@@ -103,9 +121,9 @@ export function advance(pet, now = Date.now()) {
 }
 
 export function savePet(p) {
-  db.prepare(`UPDATE pets SET name=?, color=?, role=?, role_notes=?, belly=?, energy=?, mood=?, shine=?, xp=?, asleep=?,
+  db.prepare(`UPDATE pets SET eye=?, name=?, color=?, role=?, role_notes=?, belly=?, energy=?, mood=?, shine=?, xp=?, asleep=?,
     last_tick=?, last_interaction=?, flags=? WHERE id=?`)
-    .run(p.name, p.color, p.role, p.role_notes, p.belly, p.energy, p.mood, p.shine, p.xp, p.asleep ? 1 : 0,
+    .run(p.eye || '', p.name, p.color, p.role, p.role_notes, p.belly, p.energy, p.mood, p.shine, p.xp, p.asleep ? 1 : 0,
       p.last_tick, p.last_interaction, p.flags, p.id);
 }
 
@@ -158,8 +176,8 @@ export function serializePet(p) {
   const idx = STAGES.findIndex((s) => s.key === st.key);
   const next = STAGES[idx + 1];
   return {
-    id: p.id, slot: p.slot, name: p.name, species: p.species, speciesName: SPECIES[p.species]?.name,
-    kind: SPECIES[p.species]?.kind, biome: SPECIES[p.species]?.biome, color: p.color,
+    id: p.id, slot: p.slot, name: p.name, species: SPECIES[p.species] ? p.species : 'buffalo', speciesName: speciesOf(p.species).name,
+    kind: speciesOf(p.species).kind, biome: speciesOf(p.species).biome, color: p.color, eye: p.eye || speciesOf(p.species).eye,
     role: p.role, roleLabel: ROLES[p.role]?.label, roleNotes: p.role_notes,
     stats: { belly: Math.round(p.belly), energy: Math.round(p.energy), mood: Math.round(p.mood), shine: Math.round(p.shine) },
     happiness: happiness(p), asleep: !!p.asleep, xp: p.xp,
@@ -174,14 +192,14 @@ const COOLDOWN_MS = 8000;
 export const ACTIONS = {
   feed: (p) => {
     if (p.asleep) return 'zzz';
-    if (p.belly > 95) { p.mood = clamp(p.mood - 4); return `${p.name} is stuffed and pushes the bolts away.`; }
+    if (p.belly > 95) { p.mood = clamp(p.mood - 4); return `${p.name} is stuffed and pushes the food away.`; }
     p.belly = clamp(p.belly + 28); p.mood = clamp(p.mood + 6); p.shine = clamp(p.shine - 4);
-    return `${p.name} munches a crunchy bolt-biscuit!`;
+    return `${p.name} munches ${speciesOf(p.species).food}!`;
   },
   charge: (p) => {
     if (p.energy > 95) return `${p.name}'s battery is already full.`;
     p.energy = clamp(p.energy + 32); p.mood = clamp(p.mood + 3);
-    return `${p.name} plugs into the sun-charger. Bzzzt!`;
+    return `${p.name} recharges its AI-core collar at the sun pylon. Bzzzt!`;
   },
   play: (p) => {
     if (p.asleep) return 'zzz';
@@ -191,16 +209,16 @@ export const ACTIONS = {
   },
   clean: (p) => {
     p.shine = clamp(p.shine + 35); p.mood = clamp(p.mood + 4);
-    return `${p.name} gets a bubbly oil-bath and sparkles.`;
+    return `${p.name} splashes in the pond and comes out sparkling.`;
   },
   nap: (p) => {
     p.asleep = p.asleep ? 0 : 1;
-    return p.asleep ? `${p.name} curls up for a power nap.` : `${p.name} wakes up and stretches its gears.`;
+    return p.asleep ? `${p.name} curls up for a power nap.` : `${p.name} wakes up and gives a big stretch.`;
   },
   pat: (p) => {
     if (p.asleep) { p.asleep = 0; return `${p.name} wakes up to your voice!`; }
     p.mood = clamp(p.mood + 8);
-    return `${p.name} leans into the head-pat. Purr-clank.`;
+    return `${p.name} nuzzles your hand happily.`;
   },
 };
 
@@ -237,7 +255,7 @@ export function act(userId, petId, action) {
 export const MISSIONS = [
   { key: 'feed', text: 'Feed your pets 3 times', goal: 3, reward: 15 },
   { key: 'play', text: 'Play with pets 3 times', goal: 3, reward: 15 },
-  { key: 'clean', text: 'Give 2 oil-baths', goal: 2, reward: 10 },
+  { key: 'clean', text: 'Give 2 pond baths', goal: 2, reward: 10 },
   { key: 'chat', text: 'Send 5 chat messages', goal: 5, reward: 20 },
   { key: 'charge', text: 'Charge a pet 2 times', goal: 2, reward: 10 },
 ];

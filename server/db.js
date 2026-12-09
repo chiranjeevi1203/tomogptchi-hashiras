@@ -79,3 +79,7 @@ CREATE INDEX IF NOT EXISTS idx_care_pet ON care_log(pet_id, at);
 CREATE INDEX IF NOT EXISTS idx_chats_pet ON chats(pet_id, at);
 CREATE INDEX IF NOT EXISTS idx_events_pet ON events(pet_id, at);
 `);
+
+// Migrations for columns added after the first release.
+const petCols = db.prepare('PRAGMA table_info(pets)').all().map((c) => c.name);
+if (!petCols.includes('eye')) db.exec("ALTER TABLE pets ADD COLUMN eye TEXT NOT NULL DEFAULT ''");

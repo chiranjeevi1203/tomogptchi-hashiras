@@ -2,145 +2,244 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>TomoGPTchi Isles</title>
-  <meta name="description" content="Hatch, raise and chat with robot pets on your own floating sky sanctuary." />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2306d6a0'/><rect x='4' y='5' width='3' height='3' fill='%23111'/><rect x='9' y='5' width='3' height='3' fill='%23111'/><rect x='5' y='11' width='6' height='2' fill='%23111'/></svg>" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TomoGPTchi · Sky Ark</title>
+  <meta name="description" content="Adopt an AI companion pet, give it its own den on a flying zoo-ship, keep it happy and chat with it every day." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%232c3e73'/><rect x='3' y='5' width='4' height='4' fill='%23fff'/><rect x='9' y='5' width='4' height='4' fill='%23fff'/><rect x='4' y='6' width='2' height='2' fill='%23111'/><rect x='10' y='6' width='2' height='2' fill='%23111'/><rect x='5' y='11' width='6' height='2' fill='%23f2c14e'/></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
-  <script type="importmap">
-    { "imports": { "three": "/vendor/three/three.module.js" } }
-  </script>
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
 </head>
-<body class="day">
-  <canvas id="world"></canvas>
+<body class="mode-landing">
+  <canvas id="world" aria-label="3D view of the Sky Ark"></canvas>
 
-  <!-- ============ Title screen ============ -->
-  <section id="title-screen" class="screen">
-    <div class="logo">
-      <div class="logo-top">TOMO<span>GPT</span>CHI</div>
-      <div class="logo-bottom">ISLES</div>
+  <!-- ===================== NAV ===================== -->
+  <nav id="topnav">
+    <a class="brand" href="#" id="brand">
+      <span class="brand-mark">T</span>
+      <span class="brand-text">TOMO<b>GPT</b>CHI</span>
+    </a>
+    <div class="nav-links landing-only">
+      <a href="#herd">Meet the herd</a>
+      <a href="#dens">Inside a den</a>
+      <a href="#how">How it works</a>
+      <a href="#leaders">Leaderboard</a>
     </div>
-    <p class="tagline">Hatch robot pets. Raise them in the clouds. Chat with them for real.</p>
-    <button id="btn-begin" class="btn btn-big btn-gold pulse">Tap to Begin</button>
-  </section>
-
-  <!-- ============ Auth ============ -->
-  <section id="auth-screen" class="screen hidden">
-    <div class="panel wood auth-card">
-      <div class="tabs">
-        <button class="tab active" data-auth="login">Log In</button>
-        <button class="tab" data-auth="signup">New Keeper</button>
+    <div class="nav-tabs app-only">
+      <button class="nav-tab active" data-view="ark"><span>🛩️</span>Sky Ark</button>
+      <button class="nav-tab" data-view="chat"><span>💬</span>Chat</button>
+      <button class="nav-tab" data-view="missions"><span>⭐</span>Missions<i class="dot hidden" id="mission-dot"></i></button>
+      <button class="nav-tab" data-view="leaders"><span>🏆</span>Leaderboard</button>
+    </div>
+    <div class="nav-right">
+      <div class="chip coins app-only" title="Coins: earn them by caring for pets and finishing missions"><span class="coin"></span><b id="coin-count">0</b></div>
+      <button class="icon-btn app-only" id="btn-help" title="How to play">?</button>
+      <button class="icon-btn app-only" id="btn-sound" title="Sound on/off">♪</button>
+      <div class="profile app-only" id="profile">
+        <button class="avatar-btn" id="profile-btn"><span id="profile-initial">K</span></button>
+        <div class="menu hidden" id="profile-menu">
+          <div class="menu-head"><b id="keeper-name">Keeper</b><small>Keeper level <span id="keeper-level">1</span></small></div>
+          <button id="btn-replay-tour">Replay the welcome tour</button>
+          <button id="btn-logout">Sign out</button>
+        </div>
       </div>
-      <form id="auth-form" autocomplete="on">
-        <label>Keeper name<input id="auth-user" name="username" autocomplete="username" maxlength="20" required /></label>
-        <label>Password<input id="auth-pass" name="password" type="password" autocomplete="current-password" minlength="6" required /></label>
-        <div id="auth-error" class="error"></div>
-        <button type="submit" class="btn btn-big btn-green" id="auth-submit">Enter the Isles</button>
-      </form>
-      <p class="hint">Each keeper gets their own floating sanctuary and their own pets.</p>
+      <button class="btn btn-google landing-only" data-signin><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Sign in with Google</button>
     </div>
-  </section>
+  </nav>
 
-  <!-- ============ HUD ============ -->
-  <header id="hud" class="hidden">
-    <div class="hud-left">
-      <div class="chip keeper"><span class="keeper-badge" id="keeper-level">1</span><span id="keeper-name">Keeper</span></div>
-      <div class="chip coins"><span class="coin-icon"></span><span id="coin-count">0</span></div>
-    </div>
-    <div class="hud-right">
-      <button class="hud-btn" id="btn-missions" title="Missions"><span>★</span><i id="mission-dot" class="dot hidden"></i></button>
-      <button class="hud-btn" id="btn-leaderboard" title="Happiest pets">🏆</button>
-      <button class="hud-btn" id="btn-hatch" title="Hatch a new pet">🥚</button>
-      <button class="hud-btn" id="btn-pixel" title="Pixel mode">▦</button>
-      <button class="hud-btn" id="btn-sound" title="Sound">♪</button>
-      <button class="hud-btn" id="btn-logout" title="Log out">⏻</button>
-    </div>
-  </header>
+  <!-- ===================== LANDING ===================== -->
+  <main id="landing">
+    <section class="hero">
+      <div class="hero-inner">
+        <div class="hero-badge">🛩️ A flying zoo of AI companion pets</div>
+        <h1 class="logo">
+          <span class="logo-1">TOMO<em>GPT</em>CHI</span>
+          <span class="logo-2">SKY ARK</span>
+        </h1>
+        <p class="hero-sub">Adopt a Buffalo, Zebra, Pegasus, Unicorn or Phoenix. Give it a job, build its den aboard the Ark, keep it happy, and chat with it every day.</p>
+        <div class="hero-cta">
+          <button class="btn btn-gold btn-xl" data-signin>Start your Sky Ark</button>
+          <a class="btn btn-ghost btn-xl" href="#herd">Meet the herd ↓</a>
+        </div>
+        <ul class="hero-points">
+          <li><b>5</b> legendary pets</li>
+          <li><b>24/7</b> they live in real time</li>
+          <li><b>AI</b> chat with personality</li>
+        </ul>
+      </div>
+      <div class="scroll-hint">scroll</div>
+    </section>
 
-  <div id="minimap-wrap" class="hidden">
-    <canvas id="minimap" width="180" height="220"></canvas>
-    <div class="minimap-label">SKY MAP</div>
+    <section id="herd" class="band band-sky">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker">Meet the herd</span>
+          <h2>Five pets. Five jobs. One you choose.</h2>
+          <p>Every animal comes with a job it's great at, and you can change it any time.</p>
+        </div>
+        <div class="herd" id="herd-cards"></div>
+      </div>
+    </section>
+
+    <section id="dens" class="band band-grass">
+      <div class="wrap">
+        <div class="section-head light">
+          <span class="kicker">Inside every den</span>
+          <h2>A walled home built for each pet</h2>
+          <p>Each den is themed to its animal: savanna, grassland, cloud stable, enchanted glade or ember roost. Every den has the same set of things to use.</p>
+        </div>
+        <div class="den-grid">
+          <div class="den-feat"><i>🏠</i><b>Shelter & straw bed</b><span>Tap <em>Nap</em> and your pet curls up inside to restore energy.</span></div>
+          <div class="den-feat"><i>🌾</i><b>Feeding trough & hay</b><span>Each species has its favourite food. Feeding fills the Belly bar.</span></div>
+          <div class="den-feat"><i>💧</i><b>Pond & shower</b><span>Bath time keeps them shiny. Dirty pets get grumpy.</span></div>
+          <div class="den-feat"><i>⚽</i><b>Play yard & tyre swing</b><span>Play chases the ball around and lifts Mood the most.</span></div>
+          <div class="den-feat"><i>🔋</i><b>Sun pylon</b><span>Recharges the glowing AI-core collar every pet wears.</span></div>
+          <div class="den-feat"><i>🪧</i><b>Name gate</b><span>Your pet's name over the gate, plus a diary of everything that happened.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="band band-cream">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker">How it works</span>
+          <h2>Four steps to a happy pet</h2>
+        </div>
+        <ol class="steps">
+          <li><span class="step-n">1</span><b>Adopt</b><p>Pick one of five animals, name it and choose its job: planner, work buddy, study coach, wellness pal or goals coach.</p></li>
+          <li><span class="step-n">2</span><b>Care</b><p>Belly, Energy, Mood and Shine drop over real time, even while you're away. Feed, charge, play and bathe to keep them up.</p></li>
+          <li><span class="step-n">3</span><b>Chat</b><p>Open the chat and talk. Your pet helps with its job, and its mood shows in every reply.</p></li>
+          <li><span class="step-n">4</span><b>Evolve</b><p>Care earns XP. Pets grow from Sprout to Junior, Adult and Legend, unlocking blankets and a golden crown.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="leaders" class="band band-night">
+      <div class="wrap">
+        <div class="section-head light">
+          <span class="kicker">Live leaderboard</span>
+          <h2>Happiest pets in the sky</h2>
+        </div>
+        <div id="landing-board" class="landing-board"><p class="muted">Loading…</p></div>
+        <div class="center"><button class="btn btn-gold btn-xl" data-signin>Adopt your pet</button></div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <span class="brand-text small">TOMO<b>GPT</b>CHI</span>
+        <span>Built for the PS3 Full-Stack AI Robot Pet challenge. All pets and art are original.</span>
+      </div>
+    </footer>
+  </main>
+
+  <!-- ===================== APP OVERLAYS ===================== -->
+  <div id="app" class="hidden">
+    <div class="view-switch" id="view-switch">
+      <button data-mode="overview" class="active"><span>🗺️</span>Top view</button>
+      <button data-mode="walk"><span>🚶</span>Walk</button>
+      <button data-mode="tour"><span>🎬</span>Tour</button>
+    </div>
+    <div class="walk-hint hidden" id="walk-hint">Move: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click the deck · Drag to look around · <kbd>Shift</kbd> to run</div>
+    <button class="near-prompt hidden" id="near-prompt"></button>
+
+    <div class="minimap" id="minimap-wrap"><canvas id="minimap" width="170" height="230"></canvas><span>ARK MAP</span></div>
+    <div class="roster" id="roster"></div>
+
+    <div class="tour-card hidden" id="tour-card">
+      <div class="tour-step" id="tour-step">1 / 5</div>
+      <h3 id="tour-title">Welcome aboard!</h3>
+      <p id="tour-text"></p>
+      <div class="tour-actions"><button class="btn btn-ghost-dark small" id="tour-skip">Skip tour</button><button class="btn btn-green small" id="tour-next">Next →</button></div>
+    </div>
+
+    <aside class="pet-panel hidden" id="pet-panel">
+      <header class="pp-head">
+        <img id="pp-avatar" alt="" />
+        <div class="pp-id">
+          <h3 id="pp-name">Name</h3>
+          <div class="pp-sub"><span id="pp-species">Species</span><span class="job-chip" id="pp-job">Job</span></div>
+          <div class="pp-xp"><span class="stage" id="pp-stage">Sprout</span><div class="xpbar"><i id="pp-xp"></i></div><small id="pp-xp-text"></small></div>
+        </div>
+        <button class="x" id="pp-close" aria-label="Close">✕</button>
+      </header>
+      <button class="btn btn-purple chat-cta" id="pp-chat">💬 Chat with <span id="pp-chat-name">pet</span></button>
+      <nav class="pp-tabs">
+        <button class="active" data-tab="care">Care</button>
+        <button data-tab="den">Den</button>
+        <button data-tab="custom">Customize</button>
+      </nav>
+      <div class="pp-body" data-body="care">
+        <div class="mood-line" id="pp-mood"></div>
+        <div class="stats" id="pp-stats"></div>
+        <div class="actions" id="pp-actions"></div>
+        <div class="traits-box"><b>Personality</b><small>shaped by how you've cared for it lately</small><div class="traits" id="pp-traits"></div></div>
+      </div>
+      <div class="pp-body hidden" data-body="den">
+        <div class="den-title" id="den-title">Savanna Den</div>
+        <ul class="den-list" id="den-list"></ul>
+        <b class="diary-title">Den diary</b>
+        <ul class="diary" id="pp-diary"></ul>
+      </div>
+      <div class="pp-body hidden" data-body="custom">
+        <div class="cust-preview"><img id="cu-preview" alt="" /></div>
+        <label>Name<input id="cu-name" maxlength="18" /></label>
+        <label>Job<select id="cu-role"></select></label>
+        <label>Notes for your pet <small>what to help with, how to talk to you</small><textarea id="cu-notes" rows="3" maxlength="500"></textarea></label>
+        <div class="field"><span>Coat colour</span><div class="swatches" id="cu-colors"></div></div>
+        <div class="field"><span>Eye colour</span><div class="swatches" id="cu-eyes"></div></div>
+        <button class="btn btn-green" id="cu-save">Save changes</button>
+        <button class="link-danger" id="cu-release">Release this pet</button>
+      </div>
+    </aside>
+
+    <!-- Adoption studio: sits on the left so the den preview on the ship stays visible -->
+    <aside class="adopt hidden" id="adopt">
+      <header><h2 id="adopt-title">Adopt a pet</h2><button class="x" id="adopt-close" aria-label="Close">✕</button></header>
+      <div class="adopt-steps"><span class="on" data-s="1">1 Choose</span><span data-s="2">2 Personalize</span><span data-s="3">3 Hatch</span></div>
+      <div class="adopt-body" id="adopt-body"></div>
+    </aside>
   </div>
 
-  <div id="roster" class="hidden"></div>
-
-  <!-- ============ Pet panel ============ -->
-  <aside id="pet-panel" class="hidden">
-    <div class="panel-head">
-      <div class="pet-portrait"><canvas id="portrait" width="96" height="96"></canvas></div>
-      <div class="pet-id">
-        <div class="pet-name" id="pp-name">Name</div>
-        <div class="pet-sub" id="pp-sub">Species</div>
-        <div class="xp-row"><span class="stage-badge" id="pp-stage">Sprout</span><div class="xp-bar"><i id="pp-xp"></i></div></div>
+  <!-- ===================== CHAT APP ===================== -->
+  <section id="chat-app" class="hidden">
+    <aside class="ca-side">
+      <div class="ca-side-head">
+        <button class="ca-back" id="ca-back">← Sky Ark</button>
+        <div class="brand-text small">TOMO<b>GPT</b>CHI <span>chat</span></div>
       </div>
-      <button class="close" id="pp-close" aria-label="Close">✕</button>
-    </div>
-    <nav class="pp-tabs">
-      <button class="pp-tab active" data-tab="care">Care</button>
-      <button class="pp-tab" data-tab="chat">Chat</button>
-      <button class="pp-tab" data-tab="custom">Customize</button>
-    </nav>
-
-    <div class="pp-body" data-body="care">
-      <div class="stats">
-        <div class="stat" data-stat="belly"><span class="s-icon">🍪</span><span class="s-name">Belly</span><div class="bar"><i></i></div><b>0</b></div>
-        <div class="stat" data-stat="energy"><span class="s-icon">🔋</span><span class="s-name">Energy</span><div class="bar"><i></i></div><b>0</b></div>
-        <div class="stat" data-stat="mood"><span class="s-icon">💛</span><span class="s-name">Mood</span><div class="bar"><i></i></div><b>0</b></div>
-        <div class="stat" data-stat="shine"><span class="s-icon">✨</span><span class="s-name">Shine</span><div class="bar"><i></i></div><b>0</b></div>
-      </div>
-      <div class="actions">
-        <button class="act" data-action="feed"><span>🍪</span>Feed</button>
-        <button class="act" data-action="charge"><span>⚡</span>Charge</button>
-        <button class="act" data-action="play"><span>⚽</span>Play</button>
-        <button class="act" data-action="clean"><span>🫧</span>Clean</button>
-        <button class="act" data-action="nap"><span>🌙</span><em id="nap-label">Nap</em></button>
-        <button class="act" data-action="pat"><span>✋</span>Pat</button>
-      </div>
-      <div class="personality">
-        <div class="section-title">Personality <small>(from recent care)</small></div>
-        <div id="pp-traits" class="traits"></div>
-        <div id="pp-vibe" class="vibe"></div>
-      </div>
-      <div class="section-title">Den diary</div>
-      <ul id="pp-events" class="events"></ul>
-    </div>
-
-    <div class="pp-body hidden" data-body="chat">
-      <div class="chat-role" id="chat-role">Best Buddy</div>
-      <div id="chat-log" class="chat-log"></div>
-      <form id="chat-form" class="chat-form">
-        <button type="button" class="mic" id="chat-mic" title="Speak">🎤</button>
-        <input id="chat-input" placeholder="Say something..." maxlength="1000" autocomplete="off" />
-        <button class="btn btn-green send" type="submit">Send</button>
+      <div class="ca-list" id="ca-list"></div>
+      <button class="btn btn-gold small ca-adopt" id="ca-adopt">+ Adopt a new pet</button>
+    </aside>
+    <div class="ca-main">
+      <header class="ca-top" id="ca-top"></header>
+      <div class="ca-scroll" id="ca-scroll"><div class="ca-thread" id="ca-thread"></div></div>
+      <form class="ca-composer" id="ca-form">
+        <div class="ca-box">
+          <textarea id="ca-input" rows="1" placeholder="Message your pet…" maxlength="1000"></textarea>
+          <div class="ca-tools">
+            <button type="button" class="ca-mic" id="ca-mic" title="Speak (say “wake up” to wake a sleeping pet)">🎤</button>
+            <span class="ca-tip">Enter to send · Shift+Enter for a new line</span>
+            <button type="submit" class="ca-send" id="ca-send" aria-label="Send">➤</button>
+          </div>
+        </div>
+        <p class="ca-note" id="ca-note">Your pet's mood and needs shape its replies.</p>
       </form>
     </div>
+    <aside class="ca-info" id="ca-info"></aside>
+  </section>
 
-    <div class="pp-body hidden" data-body="custom">
-      <label class="field">Name<input id="cu-name" maxlength="18" /></label>
-      <div class="field">Paint<div id="cu-colors" class="swatches"></div></div>
-      <label class="field">Job
-        <select id="cu-role"></select>
-      </label>
-      <label class="field">Notes for your pet <small>(what it should help with, how it should talk)</small>
-        <textarea id="cu-notes" rows="4" maxlength="500" placeholder="e.g. Remind me about standup at 10am and keep me off my phone."></textarea>
-      </label>
-      <button class="btn btn-green" id="cu-save">Save changes</button>
-      <button class="btn btn-red small" id="cu-release">Release to the wild</button>
-    </div>
-  </aside>
-
-  <!-- ============ Modals ============ -->
+  <!-- ===================== MODALS ===================== -->
   <div id="modal" class="modal hidden">
-    <div class="panel wood modal-card">
-      <button class="close" id="modal-close" aria-label="Close">✕</button>
+    <div class="modal-card">
+      <button class="x" id="modal-close" aria-label="Close">✕</button>
       <div id="modal-content"></div>
     </div>
   </div>
-
+  <div id="hatch-fx" class="hatch-fx hidden"></div>
   <div id="toasts"></div>
-  <div id="sensor-hint" class="hidden"></div>
 
   <script type="module" src="/js/main.js"></script>
 </body>

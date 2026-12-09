@@ -62,6 +62,19 @@ export function login(req, res) {
   res.json({ user: publicUser(user) });
 }
 
+// Demo sign-in used until Google OAuth is wired up: a fresh keeper with a random, unusable password.
+export function guest(req, res) {
+  const base = String(req.body?.name || 'Keeper').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 12) || 'Keeper';
+  let username;
+  do { username = `${base}_${crypto.randomInt(1000, 9999)}`; } while (db.prepare('SELECT id FROM users WHERE username = ?').get(username));
+  const salt = crypto.randomBytes(16).toString('hex');
+  const info = db.prepare('INSERT INTO users (username, pass_hash, salt, created_at) VALUES (?, ?, ?, ?)')
+    .run(username, hash(crypto.randomBytes(24).toString('hex'), salt), salt, Date.now());
+  startSession(res, Number(info.lastInsertRowid));
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+  res.json({ user: publicUser(user) });
+}
+
 export function logout(req, res) {
   const token = parseCookies(req)[COOKIE];
   if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);

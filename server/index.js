@@ -3,9 +3,9 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
-import { signup, login, logout, requireUser, publicUser } from './auth.js';
+import { signup, login, logout, guest, requireUser, publicUser } from './auth.js';
 import {
-  SPECIES, EGGS, ROLES, STAGES, act, loadPet, serializePet, missionList, claimMission,
+  SPECIES, ROLES, STAGES, act, loadPet, serializePet, missionList, claimMission,
   startScheduler, advance, savePet, happiness, stageFor, bumpMission, logEvent, TIME_SCALE,
 } from './game.js';
 import { petReply, aiStatus } from './ai.js';
@@ -16,19 +16,20 @@ app.use(express.json({ limit: '32kb' }));
 
 const MAX_PETS = 8;
 const HATCH_COST = 40;
-const COLORS = ['#7ec8e3', '#f4a261', '#9b5de5', '#06d6a0', '#ef476f', '#ffd166', '#8d99ae', '#f7f7f7', '#ff8fab', '#4cc9f0'];
+const isHex = (c) => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
 
 // ---------- public ----------
 app.get('/api/meta', (_req, res) => {
-  res.json({ species: SPECIES, eggs: EGGS, roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, v.label])),
-    stages: STAGES, colors: COLORS, hatchCost: HATCH_COST, maxPets: MAX_PETS, ai: aiStatus(), timeScale: TIME_SCALE });
+  res.json({ species: SPECIES, roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, v.label])),
+    stages: STAGES, hatchCost: HATCH_COST, maxPets: MAX_PETS, ai: aiStatus(), timeScale: TIME_SCALE });
 });
 
 app.get('/api/leaderboard', (_req, res) => {
   const rows = db.prepare('SELECT p.*, u.username FROM pets p JOIN users u ON u.id = p.user_id').all();
   const now = Date.now();
   const list = rows.map((p) => { advance(p, now); return p; })
-    .map((p) => ({ name: p.name, species: SPECIES[p.species]?.name, speciesKey: p.species, color: p.color,
+    .map((p) => ({ name: p.name, species: (SPECIES[p.species] || SPECIES.buffalo).name, speciesKey: SPECIES[p.species] ? p.species : 'buffalo', color: p.color,
+      eye: p.eye || (SPECIES[p.species] || SPECIES.buffalo).eye,
       keeper: p.username, happiness: happiness(p), stage: stageFor(p.xp).label, xp: p.xp }))
     .sort((a, b) => b.happiness - a.happiness || b.xp - a.xp)
     .slice(0, 25);
@@ -38,6 +39,8 @@ app.get('/api/leaderboard', (_req, res) => {
 app.post('/api/auth/signup', signup);
 app.post('/api/auth/login', login);
 app.post('/api/auth/logout', logout);
+// Temporary stand-in for Google sign-in: creates a demo keeper account with its own session.
+app.post('/api/auth/guest', guest);
 
 // ---------- authed ----------
 app.use('/api', requireUser);
@@ -56,28 +59,28 @@ app.get('/api/me', (req, res) => {
 });
 
 app.post('/api/pets/hatch', (req, res) => {
-  const egg = String(req.body?.egg || '');
+  const species = String(req.body?.species || '');
+  const sp = SPECIES[species];
   const name = String(req.body?.name || '').trim().slice(0, 18);
-  const role = ROLES[req.body?.role] ? req.body.role : 'companion';
-  if (!EGGS[egg]) return res.status(400).json({ error: 'Pick an egg' });
+  if (!sp) return res.status(400).json({ error: 'Choose an animal to adopt' });
   if (!name) return res.status(400).json({ error: 'Your pet needs a name' });
+  const role = ROLES[req.body?.role] ? req.body.role : sp.role;
   const pets = db.prepare('SELECT slot FROM pets WHERE user_id = ?').all(req.user.id);
-  if (pets.length >= MAX_PETS) return res.status(409).json({ error: 'Your sanctuary is full' });
+  if (pets.length >= MAX_PETS) return res.status(409).json({ error: 'Your Sky Ark is full' });
   const cost = pets.length === 0 ? 0 : HATCH_COST;
   const user = db.prepare('SELECT coins FROM users WHERE id = ?').get(req.user.id);
-  if (user.coins < cost) return res.status(402).json({ error: `Hatching needs ${cost} coins. Complete missions and care for pets to earn more.` });
+  if (user.coins < cost) return res.status(402).json({ error: `Adopting needs ${cost} coins. Complete missions and care for your pets to earn more.` });
   const used = new Set(pets.map((p) => p.slot));
   let slot = Number.isInteger(req.body?.slot) && !used.has(req.body.slot) && req.body.slot < MAX_PETS ? req.body.slot : 0;
   while (used.has(slot)) slot++;
-  const pool = EGGS[egg];
-  const species = pool[Math.floor(Math.random() * pool.length)];
-  const color = COLORS.includes(req.body?.color) ? req.body.color : COLORS[Math.floor(Math.random() * COLORS.length)];
+  const color = isHex(req.body?.color) ? req.body.color : sp.color;
+  const eye = isHex(req.body?.eye) ? req.body.eye : sp.eye;
   const now = Date.now();
-  const info = db.prepare(`INSERT INTO pets (user_id, slot, name, species, color, role, role_notes, last_tick, last_interaction, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(req.user.id, slot, name, species, color, role, String(req.body?.roleNotes || '').slice(0, 500), now, now, now);
+  const info = db.prepare(`INSERT INTO pets (user_id, slot, name, species, color, eye, role, role_notes, last_tick, last_interaction, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(req.user.id, slot, name, species, color, eye, role, String(req.body?.roleNotes || '').slice(0, 500), now, now, now);
   db.prepare('UPDATE users SET coins = coins - ? WHERE id = ?').run(cost, req.user.id);
-  logEvent(Number(info.lastInsertRowid), 'hatch', `${name} hatched from a ${egg} egg!`);
+  logEvent(Number(info.lastInsertRowid), 'hatch', `${name} the ${sp.name} hatched and moved into its den!`);
   const p = loadPet(req.user.id, info.lastInsertRowid);
   res.json({ pet: serializePet(p), cost });
 });
@@ -86,7 +89,8 @@ app.patch('/api/pets/:id', (req, res) => {
   const p = loadPet(req.user.id, Number(req.params.id));
   if (!p) return res.status(404).json({ error: 'Pet not found' });
   if (typeof req.body.name === 'string' && req.body.name.trim()) p.name = req.body.name.trim().slice(0, 18);
-  if (COLORS.includes(req.body.color)) p.color = req.body.color;
+  if (isHex(req.body.color)) p.color = req.body.color;
+  if (isHex(req.body.eye)) p.eye = req.body.eye;
   if (ROLES[req.body.role]) p.role = req.body.role;
   if (typeof req.body.roleNotes === 'string') p.role_notes = req.body.roleNotes.slice(0, 500);
   savePet(p);

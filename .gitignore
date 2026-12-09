@@ -5,6 +5,6 @@ data/
 !.env.example
 *.log
 .DS_Store
-.testdata/
+.testdata*/
 .testdata*.log
 .cj
