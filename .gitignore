@@ -8,3 +8,8 @@ data/
 .testdata*/
 .testdata*.log
 .cj
+
+# Firebase service account and other private keys
+secrets/
+*serviceAccount*.json
+*firebase-adminsdk*.json
